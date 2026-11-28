@@ -692,7 +692,11 @@ const has = (t, re) => new RegExp("(^| )(" + re + ")( |$)").test(norm(t));
 const cap = w => w.charAt(0).toUpperCase() + w.slice(1);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 /* "Pardon?" is short, and speech recognition often mishears it (Parton, pardon me…), so accept close variants in short replies */
-const isPardon = t => { const n = words(t).length; return n > 0 && n <= 5 && has(t, "pardon|parden|pardin|parton|padon|pardo|sorry|excuse me|one more time|again|repeat|beg your|what"); };
+const isPardon = t => {
+  const n = words(t).length; if (!n) return false;
+  if (n <= 8 && has(t, "pardon|pardon me|parden|pardin|parton|padon|pardo|sorry|excuse me|one more time|say that again|say it again|again please|repeat|beg your")) return true;
+  return n <= 3 && has(t, "what|again");
+};
 
 function evaluate(spec, text) {
   const w = words(text), out = [];
