@@ -18,7 +18,7 @@
 2. 左上の「無題のプロジェクト」をクリックし、名前を **PLATZ 学習報告書** にする。
 3. 真ん中に `function myFunction() { … }` と書かれた「コード.gs」が開いている。中をクリックし、**Ctrl＋A（Mac は ⌘＋A）→ Delete** で全部消す。
 4. 下のどちらかで、プログラムをコピーする。
-   - **GitHub から（おすすめ）**：[貼り付け用_コード.gs](https://github.com/platzgod/PLATZAI-/blob/claude/lucid-mccarthy-uwg1n7/report_system/%E8%B2%BC%E3%82%8A%E4%BB%98%E3%81%91%E7%94%A8_%E3%82%B3%E3%83%BC%E3%83%89.gs) を開き、右上の **コピーのボタン（Copy raw file）** をクリック。
+   - **GitHub から（おすすめ）**：[貼り付け用_コード.gs](https://github.com/platzgod/PLATZAI-/blob/claude/optimistic-bohr-5v1paz/report_system/%E8%B2%BC%E3%82%8A%E4%BB%98%E3%81%91%E7%94%A8_%E3%82%B3%E3%83%BC%E3%83%89.gs) を開き、右上の **コピーのボタン（Copy raw file）** をクリック。
    - ファイルから：`report_system/貼り付け用_コード.gs` をメモ帳などで開き、Ctrl＋A → Ctrl＋C。
 5. Apps Script の「コード.gs」に **Ctrl＋V** で貼り付ける（約1,000行）。
 6. **Ctrl＋S**（またはフロッピーの 💾 ボタン）で保存。赤い波線やエラーが出なければOK。
