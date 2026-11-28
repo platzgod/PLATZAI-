@@ -1,6 +1,6 @@
 # 引き継ぎ資料（本体PCで続きを行うために）
 
-最終更新：2026年11月2日
+最終更新：2026年11月28日（本体PCで動作確認）
 
 この資料は、LINE 自動配信システムの準備を、作業用の Mac から**本体PC**に移して続けるためのものです。
 上から順に読めば、続きから作業できるようにしてあります。
@@ -35,6 +35,7 @@
 | システムの URL | https://line-funnel.platz-sogosuisen-support.workers.dev |
 | LINE の Webhook URL | https://line-funnel.platz-sogosuisen-support.workers.dev/line/webhook |
 | Stripe の Webhook URL（これから使う） | https://line-funnel.platz-sogosuisen-support.workers.dev/stripe/webhook |
+| つながっている公式LINE | **大学受験専門塾PLATZ＆ ヘルメス®**（ID `@502wnnka`。もとから友だちが163人いるアカウント） |
 | Cloudflare のサブドメイン | `platz-sogosuisen-support` |
 | Worker（システム）の名前 | `line-funnel` |
 | データベースの名前 | `line-funnel`（ID は `wrangler.toml` に記入済み） |
@@ -56,11 +57,15 @@
 ## 4. 残っていること（この順に進めます）
 
 ### A. 本体PCの準備 → 「5. 本体PCの準備手順」
+- [x] Node.js（入っていた）・部品のインストール（2026/11/28。作業フォルダは `C:\PLATZAI\07_line\line-funnel`）
+- [ ] **Cloudflare のログイン：未完了。**本体PCで `wrangler login` すると、いつもの Gmail のアカウントに入ってしまう。そのアカウントには `line-funnel` も D1 も**ない**（＝Mac では別のアカウント。メールを打った記憶がないので、Google／Apple のボタンでログインした可能性が高い）。
+  - Mac が手元にあるときに、Mac で https://dash.cloudflare.com/ の右上アイコン、または `npx wrangler whoami` で**どのアカウントか確かめる**
+  - 分かったら本体PCで `npx.cmd wrangler logout` → ブラウザでそのアカウントに入り直す → `npx.cmd wrangler login`
+  - ログインは配信文の差し替え（D）と Stripe（E）のときだけ必要。動作確認（B）には不要
 ### B. 動作確認
-- [ ] スマホで公式アカウントを友だち追加し、「ご登録ありがとうございます！」（登録プレゼント①）が届くか確かめる
-  （QRコードは LINE Developers の「Messaging API設定」タブにあります。すでに友だちなら、ブロック → ブロック解除）
-- [ ] 管理用の確認コマンドで、登録者数が `"total": 1` になっているか確かめる（「7. よく使うコマンド」）
-- [ ] LINE Official Account Manager の「設定」→「応答設定」で、**Webhook：オン／あいさつメッセージ：オフ** になっているか確かめる
+- [x] スマホで公式アカウントを友だち追加し、「ご登録ありがとうございます！」（登録プレゼント①）が届くか確かめる → **届いた（2026/11/28）**
+- [ ] 管理用の確認コマンドで、登録者数を確かめる（「7. よく使うコマンド」）→ 管理用トークンが Mac のメモにしかないため未確認。もとからの友だちは登録されていないので、数は少ないはず
+- [x] LINE Official Account Manager の「設定」→「応答設定」で、**Webhook：オン／あいさつメッセージ：オフ** → **確認済み（2026/11/28）**
 
 ### C. 後片付け
 - [ ] 作業中に間違ってできた、`LINE_CHANNEL_SECRET` の後ろに文字が続く**長い名前の秘密情報**を削除する（使われていないので急ぎではありません。次回 Claude に「長い名前の秘密情報を消したい」と伝えれば案内します）
@@ -120,6 +125,8 @@ npm.cmd install
 ```bash
 npx.cmd wrangler login
 ```
+
+   > 本体PCでは、自動で開くページで「Allow」を押しても終わらないことがあった。そのときは `npx.cmd wrangler login --browser=false` で出る URL を Chrome で開いて、すぐに「Allow」を押す（数分で時間切れになる）
 
 3. 確認します。Mac と同じメールアドレスが出れば OK です
 
