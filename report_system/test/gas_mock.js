@@ -42,7 +42,7 @@ function makeEnv() {
     getSheet() { return this.sh; }
     insertCheckboxes() { for (let i = 0; i < this.nr; i++) this.sh._set(this.r + i, this.c, false); return this; }
     setFontWeight() { return this; } setBackground() { return this; } setNote() { return this; }
-    setWrap() { return this; } setDataValidation() { return this; }
+    setWrap() { return this; } setVerticalAlignment() { return this; } setDataValidation() { return this; }
   }
   class Sheet {
     constructor(name) { this.name = name; this.data = []; this.fmt = {}; }

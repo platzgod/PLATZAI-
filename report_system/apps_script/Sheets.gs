@@ -289,6 +289,8 @@ function addReport_(a, submittedAt) {
     range.setNumberFormat('@');
     sh.getRange(r, headers.indexOf('受付日時') + 1).setNumberFormat('yyyy/MM/dd HH:mm');
     range.setValues([headers.map(function (h) { return values[h] === undefined ? '' : values[h]; })]);
+    // 本文を折り返すと行が高くなるので、ステータスや生徒名が行の上に見えるよう上詰めにする
+    range.setVerticalAlignment('top');
     sh.getRange(r, headers.indexOf('承認') + 1).insertCheckboxes();
     sh.getRange(r, headers.indexOf(REPORT_TAIL[0]) + 1).setWrap(true);
     return r;
