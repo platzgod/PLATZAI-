@@ -511,18 +511,6 @@ async function askPlatz({ restore }) {
   let errorMessage = null;
   controller = new AbortController();
 
-  // 描きかえは画面の更新に合わせてまとめて行う（数式の描画が重いため）
-  let scheduled = false;
-  const redraw = () => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      renderRich(body, cleanText(full));
-      els.log.scrollTop = els.log.scrollHeight;
-    });
-  };
-
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -549,9 +537,8 @@ async function askPlatz({ restore }) {
         if (!line.trim()) continue;
         const ev = JSON.parse(line);
         if (ev.type === "text") {
-          if (!full) setMood("thinking", "書いてるよ…");
+          // 返事は書き終わってから一度に表示する（少しずつ出すと読みにくいため）
           full += ev.text;
-          redraw();
         } else if (ev.type === "done") {
           finalContent = ev.content;
         } else if (ev.type === "error") {

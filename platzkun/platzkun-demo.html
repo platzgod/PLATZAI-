@@ -513,7 +513,20 @@ const VOICE_SETTINGS = {
   preferredVoices: ["Nanami Online (Natural)", "Natural", "Google 日本語", "Nanami", "Kyoko", "Haruka", "Ayumi", "Otoya"],
 };
 
-// 文に区切ってから、maxLen 字くらいまでまとめる（1文ずつだと、文の間が途切れて聞こえるため）
+// 読み上げを滑らかにする：日本語のまわりの空白（間があく原因）や絵文字を消し、改行は文のつなぎにする
+function smoothSpeech(text) {
+  return text
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/([。！？!?])\s*\n+\s*/g, "$1")
+    .replace(/\s*\n+\s*/g, "、")
+    .replace(/([^\x00-\x7F])[ \t\u3000]+/g, "$1")
+    .replace(/[ \t\u3000]+([^\x00-\x7F])/g, "$1")
+    .replace(/[ \t]+/g, " ")
+    .replace(/、{2,}/g, "、")
+    .trim();
+}
+
+// 文に区切ってから、maxLen 字くらいまでまとめる（区切りが多いと、文の間が途切れて聞こえるため）
 function splitForSpeech(text, maxLen) {
   const sentences = text.match(/[^。！？!?\n]+[。！？!?]*/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
   const parts = [];
@@ -549,12 +562,13 @@ class BrowserSpeaker {
     this.voice = voices[0] || null;
   }
 
-  // 長すぎる文をまとめて渡すと途中で止まるブラウザがあるので、100字くらいずつ順番に話す
+  // ふつうの返事（60字くらい）は、区切らずに1回で話す（途中の間をなくすため）。
+  // とても長いときだけ、途中で止まるブラウザがあるので 180字くらいずつに分ける
   speak(text, { onStart, onEnd } = {}) {
     this.stop();
     if (!this.supported) return onEnd?.();
     const session = ++this.session;
-    const parts = splitForSpeech(text, 100);
+    const parts = splitForSpeech(smoothSpeech(text), 180);
     if (parts.length === 0) return onEnd?.();
 
     this.onEnd = onEnd;
@@ -570,7 +584,8 @@ class BrowserSpeaker {
           if (session === this.session) this.finish();
         };
       }
-      speechSynthesis.speak(u);
+      // 止めた直後にすぐ話し始めると、出だしが欠けるブラウザがあるので、ほんの少し待つ
+      setTimeout(() => { if (session === this.session) speechSynthesis.speak(u); }, 60);
     });
   }
 
@@ -612,7 +627,7 @@ class VoicevoxSpeaker {
   async speak(text, { onStart, onEnd } = {}) {
     this.stop();
     const session = ++this.session;
-    const parts = splitForSpeech(text, 60);
+    const parts = splitForSpeech(smoothSpeech(text), 150); // ふつうの返事は1回で作る（文の間があかない）
     if (parts.length === 0) return onEnd?.();
     this.onEnd = onEnd;
 
@@ -1309,18 +1324,6 @@ async function askPlatz({ restore }) {
   let errorMessage = null;
   controller = new AbortController();
 
-  // 描きかえは画面の更新に合わせてまとめて行う（数式の描画が重いため）
-  let scheduled = false;
-  const redraw = () => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      renderRich(body, cleanText(full));
-      els.log.scrollTop = els.log.scrollHeight;
-    });
-  };
-
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -1347,9 +1350,8 @@ async function askPlatz({ restore }) {
         if (!line.trim()) continue;
         const ev = JSON.parse(line);
         if (ev.type === "text") {
-          if (!full) setMood("thinking", "書いてるよ…");
+          // 返事は書き終わってから一度に表示する（少しずつ出すと読みにくいため）
           full += ev.text;
-          redraw();
         } else if (ev.type === "done") {
           finalContent = ev.content;
         } else if (ev.type === "error") {

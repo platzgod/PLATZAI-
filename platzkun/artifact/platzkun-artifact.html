@@ -504,12 +504,13 @@ const speaker = {
     this.stop();
     if (!this.ok) return onEnd && onEnd();
     const session = ++this.session;
-    // 1文ずつだと文の間が途切れて聞こえるので、100字くらいまでまとめて話す
-    // （長すぎると途中で止まるブラウザがあるので、まとめすぎない）
+    // ふつうの返事（60字くらい）は区切らずに1回で話す（途中の間をなくすため）。
+    // とても長いときだけ、途中で止まるブラウザがあるので 180字くらいずつに分ける
+    text = smoothSpeech(text);
     const sentences = (text.match(/[^。！？!?\n]+[。！？!?]*/g) || []).map((s) => s.trim()).filter(Boolean);
     const parts = [];
     for (const s of sentences) {
-      if (parts.length && (parts[parts.length - 1] + s).length <= 100) parts[parts.length - 1] += s;
+      if (parts.length && (parts[parts.length - 1] + s).length <= 180) parts[parts.length - 1] += s;
       else parts.push(s);
     }
     if (!parts.length) return onEnd && onEnd();
@@ -522,7 +523,8 @@ const speaker = {
       u.pitch = VOICE_SETTINGS.pitch;
       if (this.voice) u.voice = this.voice;
       if (i === parts.length - 1) u.onend = u.onerror = () => { if (session === this.session) this.finish(); };
-      speechSynthesis.speak(u);
+      // 止めた直後にすぐ話し始めると、出だしが欠けるブラウザがあるので、ほんの少し待つ
+      setTimeout(() => { if (session === this.session) speechSynthesis.speak(u); }, 60);
     });
   },
   stop() {
@@ -575,6 +577,18 @@ function mathToSpeech(tex) {
     .replace(/</g, " 小なり ").replace(/>/g, " 大なり ")
     .replace(/=/g, " イコール ").replace(/\+/g, " プラス ").replace(/[-−]/g, " マイナス ")
     .replace(/\s+/g, " ").trim();
+}
+// 読み上げを滑らかにする：日本語のまわりの空白（間があく原因）や絵文字を消し、改行は文のつなぎにする
+function smoothSpeech(text) {
+  return text
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/([。！？!?])\s*\n+\s*/g, "$1")
+    .replace(/\s*\n+\s*/g, "、")
+    .replace(/([^\x00-\x7F])[ \t\u3000]+/g, "$1")
+    .replace(/[ \t\u3000]+([^\x00-\x7F])/g, "$1")
+    .replace(/[ \t]+/g, " ")
+    .replace(/、{2,}/g, "、")
+    .trim();
 }
 function toSpeech(text) {
   return text
@@ -937,19 +951,15 @@ els.form.addEventListener("submit", async (e) => {
   const options = {
     cache: false,
     signal: ctl.signal,
-    onText: ({ text: t }) => {
-      body.classList.remove("thinking-dots");
-      setMood("thinking", "書いてるよ…");
-      renderRich(body, cleanText(t));
-      els.log.scrollTop = els.log.scrollHeight;
-    },
   };
   if (problemImage) options.images = [problemImage.blob];
 
   try {
     const { text: raw, truncated } = await sample([{ role: "user", content: RULES }, ...turns], options);
     const answer = cleanText(raw);
-    renderRich(body, answer);
+    body.classList.remove("thinking-dots");
+    renderRich(body, answer); // 返事は書き終わってから一度に表示する
+    els.log.scrollTop = els.log.scrollHeight;
     turns.push({ role: "assistant", content: raw }); // 目印の行も残す（次の返事でも同じ書き方を続けるため）
     const marks = parseMarks(raw);
     if (marks.length) {
@@ -969,6 +979,7 @@ els.form.addEventListener("submit", async (e) => {
   } catch (err) {
     turns.pop(); // 失敗した質問は数えない
     const partial = err && err.code !== "refused" ? err.text : "";
+    body.classList.remove("thinking-dots");
     if (partial) {
       renderRich(body, cleanText(partial));
     } else {
