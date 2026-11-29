@@ -32,6 +32,10 @@ const els = {
   boardImg: $("boardImg"),
   zoomBtn: $("zoomBtn"),
   clearMarkBtn: $("clearMarkBtn"),
+  pdfPager: $("pdfPager"),
+  pdfPrev: $("pdfPrev"),
+  pdfNext: $("pdfNext"),
+  pdfPage: $("pdfPage"),
   voiceCredit: $("voiceCredit"),
 };
 
@@ -127,27 +131,34 @@ function addBubble(kind, { text = "", imageUrl = null } = {}) {
 const MAX_PIXELS = 1150000;
 const MAX_SIDE = 1568;
 
-async function loadImage(file, { sample = false } = {}) {
-  if (!file || !file.type.startsWith("image/")) return;
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.src = url;
-  await img.decode();
+// PDF の読みこみ（pdf.js は、PDF を選んだときに初めて読みこむ）
+const PDFJS_URL = "/lib/pdfjs/pdf.min.mjs";
+const PDFJS_WORKER_URL = "/lib/pdfjs/pdf.worker.min.mjs";
+let pdfjsPromise = null;
+function loadPdfjs() {
+  pdfjsPromise ??= import(PDFJS_URL).then((lib) => {
+    lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+    return lib;
+  });
+  return pdfjsPromise;
+}
+let pendingPdf = null; // { doc, page, pages, sample }（PDF を選んだとき、送る前のページ選び用）
 
-  const scale = Math.min(
-    1,
-    MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight),
-    Math.sqrt(MAX_PIXELS / (img.naturalWidth * img.naturalHeight)),
-  );
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(img.naturalWidth * scale);
-  canvas.height = Math.round(img.naturalHeight * scale);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff"; // 透明な背景（スクショ等）は白にする
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  URL.revokeObjectURL(url);
+const isPdf = (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
 
+// 写真か PDF を受け取る入り口
+async function loadFile(file, opts = {}) {
+  if (!file) return;
+  if (isPdf(file)) return loadPdf(file, opts);
+  if (file.type.startsWith("image/")) return loadImage(file, opts);
+  setMood("idle", "写真（JPEG・PNG など）か PDF を選んでね。");
+}
+
+// 大きさをそろえて、送る画像（pendingImage）にする
+function fitSize(w, h) {
+  return Math.min(1, MAX_SIDE / Math.max(w, h), Math.sqrt(MAX_PIXELS / (w * h)));
+}
+function setPending(canvas, sample) {
   const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
   pendingImage = {
     mediaType: "image/jpeg",
@@ -159,26 +170,98 @@ async function loadImage(file, { sample = false } = {}) {
   };
   els.previewImg.src = dataUrl;
   els.preview.hidden = false;
-  setMood("idle", "写真を受け取ったよ！どこが分からないか教えてね。");
   els.input.focus();
 }
 
+async function loadImage(file, { sample = false } = {}) {
+  clearPdf();
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+
+  const scale = fitSize(img.naturalWidth, img.naturalHeight);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; // 透明な背景（スクショ等）は白にする
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  URL.revokeObjectURL(url);
+
+  setPending(canvas, sample);
+  setMood("idle", "写真を受け取ったよ！どこが分からないか教えてね。");
+}
+
+// PDF は1ページずつ画像にして送る（ページが複数あれば、送る前に選べる）
+async function loadPdf(file, { sample = false } = {}) {
+  clearPdf();
+  setMood("thinking", "PDF を開いているよ…");
+  try {
+    const lib = await loadPdfjs();
+    const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    pendingPdf = { doc, page: 1, pages: doc.numPages, sample };
+    await showPdfPage(1);
+    setMood("idle", doc.numPages > 1
+      ? `PDF を受け取ったよ！（${doc.numPages}ページ）問題のページを選んで、どこが分からないか教えてね。`
+      : "PDF を受け取ったよ！どこが分からないか教えてね。");
+  } catch (err) {
+    console.error(err);
+    clearPdf();
+    setMood("idle", err?.name === "PasswordException"
+      ? "パスワードつきの PDF は開けないんだ。写真かスクリーンショットでためしてね。"
+      : "この PDF は開けなかったよ。写真かスクリーンショットでためしてね。");
+  }
+}
+async function showPdfPage(n) {
+  if (!pendingPdf) return;
+  const pdf = pendingPdf;
+  pdf.page = Math.min(Math.max(1, n), pdf.pages);
+  const page = await pdf.doc.getPage(pdf.page);
+  const base = page.getViewport({ scale: 1 });
+  // PDF は小さく作られていることが多いので、上限いっぱいの大きさで描く
+  const scale = Math.min(MAX_SIDE / Math.max(base.width, base.height), Math.sqrt(MAX_PIXELS / (base.width * base.height)));
+  const vp = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.floor(vp.width);
+  canvas.height = Math.floor(vp.height);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  if (pendingPdf !== pdf) return; // 読みこみ中に外された
+  setPending(canvas, pdf.sample);
+  els.pdfPager.hidden = pdf.pages < 2;
+  els.pdfPage.textContent = `${pdf.page} / ${pdf.pages} ページ`;
+  els.pdfPrev.disabled = pdf.page <= 1;
+  els.pdfNext.disabled = pdf.page >= pdf.pages;
+}
+function clearPdf() {
+  if (pendingPdf) pendingPdf.doc.destroy();
+  pendingPdf = null;
+  els.pdfPager.hidden = true;
+}
+els.pdfPrev.addEventListener("click", () => pendingPdf && showPdfPage(pendingPdf.page - 1));
+els.pdfNext.addEventListener("click", () => pendingPdf && showPdfPage(pendingPdf.page + 1));
+
 function clearImage() {
+  clearPdf();
   pendingImage = null;
   els.preview.hidden = true;
   els.previewImg.removeAttribute("src");
   els.fileInput.value = "";
 }
 
-els.fileInput.addEventListener("change", () => loadImage(els.fileInput.files[0]));
+els.fileInput.addEventListener("change", () => loadFile(els.fileInput.files[0]));
 els.removeImg.addEventListener("click", clearImage);
 
 // スクリーンショットの貼り付け（Ctrl + V）
 document.addEventListener("paste", (e) => {
-  const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+  const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/") || i.type === "application/pdf");
   if (item) {
     e.preventDefault();
-    loadImage(item.getAsFile());
+    loadFile(item.getAsFile());
   }
 });
 
@@ -191,7 +274,7 @@ els.chat.addEventListener("dragleave", () => els.chat.classList.remove("dragover
 els.chat.addEventListener("drop", (e) => {
   e.preventDefault();
   els.chat.classList.remove("dragover");
-  loadImage(e.dataTransfer.files[0]);
+  loadFile(e.dataTransfer.files[0]);
 });
 
 // 例題でためす：用意した問題の画像を読みこんで、そのまま質問する

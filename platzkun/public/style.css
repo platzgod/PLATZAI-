@@ -224,6 +224,12 @@ body {
   align-self: flex-start;
 }
 .preview img { max-height: 120px; max-width: 260px; border-radius: 8px; border: 2px solid var(--teal); display: block; }
+.pdf-pager { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; color: var(--muted); }
+.pdf-pager button {
+  min-width: 36px; height: 32px; border-radius: 8px; cursor: pointer;
+  border: 2px solid var(--line); background: #fff; color: inherit; font-size: 14px;
+}
+.pdf-pager button:disabled { opacity: 0.4; cursor: default; }
 .btn-x {
   position: absolute; top: -10px; right: -10px;
   width: 28px; height: 28px; border-radius: 50%;

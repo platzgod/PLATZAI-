@@ -21,6 +21,8 @@ const CDN = {
   katex: `https://cdn.jsdelivr.net/npm/katex@${version("katex")}/dist/katex.mjs`,
   marked: `https://cdn.jsdelivr.net/npm/marked@${version("marked")}/lib/marked.esm.js`,
   dompurify: `https://cdn.jsdelivr.net/npm/dompurify@${version("dompurify")}/dist/purify.es.mjs`,
+  pdfjs: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${version("pdfjs-dist")}/build/pdf.min.mjs`,
+  pdfjsWorker: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${version("pdfjs-dist")}/build/pdf.worker.min.mjs`,
 };
 
 // ES モジュールを1つにつなげるため、import 行と export を外す
@@ -73,7 +75,9 @@ const script = [
   "// ---- public/voice.js ----",
   strip(read("public/voice.js")),
   "// ---- public/app.js ----",
-  strip(read("public/app.js")),
+  strip(read("public/app.js"))
+    .replace('"/lib/pdfjs/pdf.min.mjs"', JSON.stringify(CDN.pdfjs))
+    .replace('"/lib/pdfjs/pdf.worker.min.mjs"', JSON.stringify(CDN.pdfjsWorker)),
 ].join("\n");
 
 let html = read("public/index.html")

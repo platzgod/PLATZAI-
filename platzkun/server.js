@@ -42,6 +42,7 @@ app.use(express.static(path.join(here, "public")));
 // 数式表示・Markdown 表示用のライブラリ（インターネットなしでも動くよう node_modules から配信）
 app.use("/lib/katex", express.static(path.join(here, "node_modules/katex/dist")));
 app.use("/lib/marked", express.static(path.join(here, "node_modules/marked/lib")));
+app.use("/lib/pdfjs", express.static(path.join(here, "node_modules/pdfjs-dist/build")));
 app.use("/lib/dompurify", express.static(path.join(here, "node_modules/dompurify/dist")));
 
 app.get("/api/config", (_req, res) => {

@@ -261,6 +261,9 @@ button:disabled { opacity: .45; cursor: default; }
 
 .preview { display: flex; align-items: center; gap: 10px; padding: 8px 16px 0; }
 .preview img { max-height: 90px; max-width: 200px; border-radius: 8px; border: 2px solid var(--pencil); }
+.pdf-pager { display: flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--muted); }
+.pdf-pager button { min-width: 34px; }
+.pdf-pager button:disabled { opacity: .4; }
 
 .composer {
   display: flex;
@@ -342,16 +345,21 @@ button:disabled { opacity: .45; cursor: default; }
     <div class="log" id="log">
       <div class="msg platz-msg">
         <div class="who">プラッツ君</div>
-        <div>やあ、ぼくはプラッツ君！ 分からない問題の<b>写真</b>を「問題の写真」から選んで、どこで困っているか教えてね。答えをすぐには言わないけど、ヒントを出しながら一緒に考えるよ。数学・英語・国語・理科・社会、どれでもOK！</div>
+        <div>やあ、ぼくはプラッツ君！ 分からない問題の<b>写真</b>か <b>PDF</b> を「問題の写真」から選んで、どこで困っているか教えてね。答えをすぐには言わないけど、ヒントを出しながら一緒に考えるよ。数学・英語・国語・理科・社会、どれでもOK！</div>
       </div>
     </div>
     <div class="preview" id="preview" hidden>
       <img id="previewImg" alt="選んだ問題の画像">
+      <span id="pdfPager" class="pdf-pager" hidden>
+        <button id="pdfPrev" class="btn-ghost" type="button" aria-label="前のページ">◀</button>
+        <span id="pdfPage"></span>
+        <button id="pdfNext" class="btn-ghost" type="button" aria-label="次のページ">▶</button>
+      </span>
       <button id="removeImg" class="btn-ghost" type="button">写真を外す</button>
     </div>
     <form class="composer" id="form">
       <label class="btn btn-photo" for="fileInput">問題の写真</label>
-      <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+      <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.pdf" hidden>
       <textarea id="input" rows="2" placeholder="どこが分からない？（例：(2)の解き方が分からない）"></textarea>
       <button id="micBtn" class="btn-mic" type="button" title="声で入力" aria-label="声で入力">🎤</button>
       <button id="sendBtn" class="btn-send" type="submit">送る</button>
@@ -396,6 +404,7 @@ const els = {
   platz: $("platz"), say: $("say"), turns: $("turns"), notebook: $("notebook"),
   left: $("left"), board: $("board"), boardView: $("boardView"), frame: $("frame"), boardImg: $("boardImg"),
   zoomBtn: $("zoomBtn"), clearMarkBtn: $("clearMarkBtn"),
+  pdfPager: $("pdfPager"), pdfPrev: $("pdfPrev"), pdfNext: $("pdfNext"), pdfPage: $("pdfPage"),
 };
 
 let sample = null;          // Claude に聞くための関数（使えないときは null）
@@ -657,12 +666,91 @@ async function shrink(file) {
   return { blob, url: URL.createObjectURL(blob), w, h };
 }
 
+// ---- PDF：1ページずつ画像にして送る（ページが複数あれば、送る前に選べる） ----
+const PDFJS_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
+const PDFJS_WORKER_URL = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+let pdfjsPromise = null;
+function loadPdfjs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import(PDFJS_URL).then((lib) => {
+      lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+      return lib;
+    });
+    pdfjsPromise.catch(() => { pdfjsPromise = null; });
+  }
+  return pdfjsPromise;
+}
+let pendingPdf = null; // { doc, page, pages }
+const isPdf = (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
+
+async function takePdf(file) {
+  clearPdf();
+  setMood("thinking", "PDF を開いているよ…");
+  try {
+    const lib = await loadPdfjs();
+    const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    pendingPdf = { doc, page: 1, pages: doc.numPages };
+    await showPdfPage(1);
+  } catch (err) {
+    console.error(err);
+    clearPdf();
+    setMood("idle", "PDF を開けなかったよ");
+    bubble("warn", { text: err && err.name === "PasswordException"
+      ? "パスワードつきの PDF は開けないんだ。写真かスクリーンショットでためしてね。"
+      : "この PDF は開けなかったよ。写真かスクリーンショットでためしてね。" });
+    return;
+  }
+  setMood("idle", pendingPdf.pages > 1
+    ? `PDF を受け取ったよ！（${pendingPdf.pages}ページ）問題のページを選んで、どこが分からないか教えてね。`
+    : "PDF を受け取ったよ！どこが分からないか教えてね。");
+  els.input.focus();
+}
+async function showPdfPage(n) {
+  const pdf = pendingPdf;
+  if (!pdf) return;
+  pdf.page = Math.min(Math.max(1, n), pdf.pages);
+  const page = await pdf.doc.getPage(pdf.page);
+  const base = page.getViewport({ scale: 1 });
+  // PDF は小さく作られていることが多いので、Claude が見る大きさいっぱいで描く
+  const vp = page.getViewport({ scale: Math.min(1568 / Math.max(base.width, base.height), Math.sqrt(MAX_PIXELS / (base.width * base.height))) });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.floor(vp.width);
+  canvas.height = Math.floor(vp.height);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  if (pendingPdf !== pdf) return; // 読みこみ中に外された
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.9));
+  if (pendingImage && pendingImage.url) URL.revokeObjectURL(pendingImage.url);
+  pendingImage = { blob, url: URL.createObjectURL(blob), w: canvas.width, h: canvas.height };
+  els.previewImg.src = pendingImage.url;
+  els.preview.hidden = false;
+  els.pdfPager.hidden = pdf.pages < 2;
+  els.pdfPage.textContent = `${pdf.page} / ${pdf.pages} ページ`;
+  els.pdfPrev.disabled = pdf.page <= 1;
+  els.pdfNext.disabled = pdf.page >= pdf.pages;
+}
+function clearPdf() {
+  if (pendingPdf) pendingPdf.doc.destroy();
+  pendingPdf = null;
+  els.pdfPager.hidden = true;
+}
+els.pdfPrev.addEventListener("click", () => pendingPdf && showPdfPage(pendingPdf.page - 1));
+els.pdfNext.addEventListener("click", () => pendingPdf && showPdfPage(pendingPdf.page + 1));
+
 async function takeImage(file) {
-  if (!file || !file.type.startsWith("image/")) return;
+  if (!file) return;
   if (!canSendImages) {
     bubble("warn", { text: "この画面では写真を送れません。問題文を文字で入力してね。" });
     return;
   }
+  if (isPdf(file)) return takePdf(file);
+  if (!file.type.startsWith("image/")) {
+    bubble("warn", { text: "写真（JPEG・PNG など）か PDF を選んでね。" });
+    return;
+  }
+  clearPdf();
   try {
     pendingImage = await shrink(file);
   } catch {
@@ -675,6 +763,7 @@ async function takeImage(file) {
   els.input.focus();
 }
 function dropImage() {
+  clearPdf();
   pendingImage = null;
   els.preview.hidden = true;
   els.previewImg.removeAttribute("src");
@@ -683,7 +772,7 @@ function dropImage() {
 els.fileInput.addEventListener("change", () => takeImage(els.fileInput.files[0]));
 els.removeImg.addEventListener("click", dropImage);
 document.addEventListener("paste", (e) => {
-  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((i) => i.type.startsWith("image/"));
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((i) => i.type.startsWith("image/") || i.type === "application/pdf");
   if (item) { e.preventDefault(); takeImage(item.getAsFile()); }
 });
 els.notebook.addEventListener("dragover", (e) => { e.preventDefault(); els.notebook.classList.add("drag"); });

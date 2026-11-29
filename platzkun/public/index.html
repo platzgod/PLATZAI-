@@ -52,7 +52,7 @@
     <section class="chat">
       <div id="log" class="log">
         <div class="empty-hint" id="emptyHint">
-          <p>① 「📷 問題の写真」で写真やスクリーンショットを選ぶ<br>
+          <p>① 「📷 問題の写真」で写真・スクリーンショット・PDF を選ぶ<br>
              （画面に貼り付け・ドラッグでもOK）</p>
           <p>② 分からないところを文字か 🎤 で伝える</p>
           <p>③ 「送る」を押すと、プラッツ君がヒントをくれるよ</p>
@@ -64,12 +64,17 @@
       <div id="preview" class="preview" hidden>
         <img id="previewImg" alt="選んだ問題の画像">
         <button id="removeImg" class="btn-x" type="button" title="画像を外す">✕</button>
+        <div id="pdfPager" class="pdf-pager" hidden>
+          <button id="pdfPrev" type="button" aria-label="前のページ">◀</button>
+          <span id="pdfPage"></span>
+          <button id="pdfNext" type="button" aria-label="次のページ">▶</button>
+        </div>
       </div>
 
       <form id="form" class="composer">
-        <label class="btn btn-photo" title="問題の写真を選ぶ">
+        <label class="btn btn-photo" title="問題の写真か PDF を選ぶ">
           📷 問題の写真
-          <input id="fileInput" type="file" accept="image/*" hidden>
+          <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" hidden>
         </label>
         <textarea id="input" rows="2" placeholder="どこが分からない？（例：(2)の解き方が分からない）"></textarea>
         <button id="micBtn" class="btn btn-mic" type="button" title="声で入力">🎤</button>
