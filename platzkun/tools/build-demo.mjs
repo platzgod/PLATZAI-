@@ -29,7 +29,8 @@ const CDN = {
 const strip = (src) =>
   src
     .replace(/^import .*?;\s*$/gm, "")
-    .replace(/^export (?=(async )?(function|class|const|let))/gm, "");
+    .replace(/^export (?=(async )?(function|class|const|let))/gm, "")
+    .replace(/^export \{[^}]*\};?\s*$/gm, "");
 
 const render = read("public/render.js")
   .replace('"/lib/marked/marked.esm.js"', JSON.stringify(CDN.marked))
@@ -74,6 +75,8 @@ const script = [
   strip(render),
   "// ---- public/voice.js ----",
   strip(read("public/voice.js")),
+  "// ---- public/figure.js ----",
+  strip(read("public/figure.js")),
   "// ---- public/app.js ----",
   strip(read("public/app.js"))
     .replace('"/lib/pdfjs/pdf.min.mjs"', JSON.stringify(CDN.pdfjs))

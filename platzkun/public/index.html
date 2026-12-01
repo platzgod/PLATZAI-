@@ -36,10 +36,16 @@
       <section class="board" id="board" hidden>
         <div class="board-view" id="boardView">
           <div class="frame" id="frame"><img id="boardImg" alt="いま考えている問題"></div>
+          <div class="figure-view" id="figureView" hidden></div>
         </div>
         <div class="board-bar">
-          <span class="key"><i></i>オレンジの枠が、いま話している場所</span>
+          <span class="key" id="photoKey"><i></i>オレンジの枠が、いま話している場所</span>
+          <span class="key fig-key" id="figKey" hidden><i class="hl"></i>注目 <i class="aux"></i>補助線</span>
           <span class="board-btns">
+            <span class="view-tabs" id="viewTabs" hidden>
+              <button id="viewPhotoBtn" class="btn btn-sub" type="button" aria-pressed="true">問題</button>
+              <button id="viewFigBtn" class="btn btn-sub" type="button" aria-pressed="false">プラッツ君の図</button>
+            </span>
             <button id="zoomBtn" class="btn btn-sub" type="button" disabled>枠の所を拡大</button>
             <button id="clearMarkBtn" class="btn btn-sub" type="button" disabled>枠を消す</button>
           </span>

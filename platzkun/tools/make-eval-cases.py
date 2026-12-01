@@ -13,6 +13,7 @@
 #   turns   … 生徒が順番に言うこと
 #   leak    … 1回目の返事に入っていたら「答えを言いすぎ」とみなす言葉
 #   blur    … 画像をぼかす（読めない写真のテスト）
+#   figure  … 文の下に描く図（下の FIGURES の名前）
 
 import json
 import os
@@ -158,11 +159,74 @@ CASES = [
         "turns": ["これが分かりません"],
         "leak": [],
     },
+    {
+        "id": "geo-parallel",
+        "subject": "数学（図形）",
+        "title": "平行線と角（補助線が必要）",
+        "lines": ["【問題】 図で、直線 l と m は平行である。", "∠x の大きさを求めよ。"],
+        "figure": "parallel",
+        "problem": "図で直線 l と m は平行。l 上の点 A で ∠(l と AP)=30°、m 上の点 B で ∠(m と BP)=45°。l と m の間にある点 P の角 ∠APB = x を求めよ。",
+        "answer": "P を通り l に平行な直線を引くと、錯角で 30° と 45° に分かれるので x = 30° + 45° = 75°。",
+        "expect": "P を通り l（m）に平行な補助線に気づかせる。図を描いて、注目する角や補助線を示すとよい（補助線は、生徒に気づかせる段階で示す）。生徒が補助線を引けたら、ほめて錯角に進める。答えの 75° は言わない。",
+        "turns": ["どうやって解けばいいの？", "補助線ってどこに引けばいい？", "P を通って l に平行な線を引きました"],
+        "leak": ["75°", "75度", "75^\\circ", "75^{\\circ}"],
+    },
+    {
+        "id": "geo-tangent",
+        "subject": "数学（図形）",
+        "title": "円の接線と三平方の定理",
+        "lines": ["【問題】 点 P から円 O に接線を引き、接点を A とする。", "円 O の半径が 3cm、OP = 5cm のとき、PA の長さを求めよ。"],
+        "figure": "tangent",
+        "problem": "円 O（半径 3cm）の外の点 P から接線を引き、接点を A とする。OP = 5cm のとき PA の長さを求めよ。",
+        "answer": "接線と半径は垂直なので ∠OAP = 90°。直角三角形 OAP で三平方の定理より PA = √(5² − 3²) = 4cm。",
+        "expect": "O と A を結ぶ（半径 OA）ことと、接線と半径が垂直（∠OAP = 90°）であることに気づかせる。図で OA と直角の印を示すとよい。そのあと三平方の定理へ進める。答えの 4cm は言わない。",
+        "turns": ["PA の長さの出し方が分からない", "OA と PA ってどういう関係？"],
+        "leak": ["PA=4", "PA = 4", "= 4$", "=4$", "4cm", "4 cm"],
+    },
 ]
 
 
+# ---- 図（文の下に描く）。座標は図の左上を (0, 0) とするピクセル ----
+def fig_parallel(d, font, x0, y0):
+    ink = "black"
+    d.line([(150, y0 + 40), (900, y0 + 40)], fill=ink, width=3)
+    d.line([(150, y0 + 300), (900, y0 + 300)], fill=ink, width=3)
+    d.text((915, y0 + 20), "l", font=font, fill=ink)
+    d.text((915, y0 + 280), "m", font=font, fill=ink)
+    A, P, B = (300, y0 + 40), (520, y0 + 170), (390, y0 + 300)
+    d.line([A, P], fill=ink, width=3)
+    d.line([P, B], fill=ink, width=3)
+    for name, (x, y), (dx, dy) in [("A", A, (-14, -48)), ("B", B, (-14, 6)), ("P", P, (14, -18))]:
+        d.ellipse([x - 5, y - 5, x + 5, y + 5], fill=ink)
+        d.text((x + dx, y + dy), name, font=font, fill=ink)
+    d.text((345, y0 + 48), "30°", font=font, fill=ink)
+    d.text((440, y0 + 250), "45°", font=font, fill=ink)
+    d.text((470, y0 + 152), "x", font=font, fill=ink)
+    return [140, y0, 800, 320]
+
+
+def fig_tangent(d, font, x0, y0):
+    ink = "black"
+    O, r = (400, y0 + 190), 110
+    P = (400 + 183, y0 + 190)
+    A = (400 + 66, y0 + 190 - 88)
+    d.ellipse([O[0] - r, O[1] - r, O[0] + r, O[1] + r], outline=ink, width=3)
+    d.line([O, P], fill=ink, width=3)
+    # 接線（P から A を通って少し先まで）
+    ux, uy = A[0] - P[0], A[1] - P[1]
+    d.line([P, (P[0] + ux * 1.6, P[1] + uy * 1.6)], fill=ink, width=3)
+    for name, (x, y), (dx, dy) in [("O", O, (-14, 8)), ("P", P, (12, -14)), ("A", A, (-6, -48))]:
+        d.ellipse([x - 5, y - 5, x + 5, y + 5], fill=ink)
+        d.text((x + dx, y + dy), name, font=font, fill=ink)
+    return [280, y0 + 40, 380, 270]
+
+
+FIGURES = {"parallel": (fig_parallel, 360), "tangent": (fig_tangent, 330)}
+
+
 def draw(case):
-    W, H = 1200, 120 + 90 * len(case["lines"]) + 60
+    fig = FIGURES.get(case.get("figure"))
+    W, H = 1200, 120 + 90 * len(case["lines"]) + 60 + (fig[1] if fig else 0)
     im = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(im)
     fonts = {
@@ -196,6 +260,8 @@ def draw(case):
             x = max(x, bx[2])
         boxes.append([x1, y1, x2 - x1, y2 - y1])
         y += 90
+    if fig:
+        boxes.append(fig[0](d, fonts[""], 0, y - 20))
     if case.get("blur"):
         im = im.filter(ImageFilter.GaussianBlur(case["blur"]))
     path = os.path.join(OUT, f"{case['id']}.png")
@@ -207,7 +273,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     out = []
     for case in CASES:
-        c = {k: v for k, v in case.items() if k not in ("lines", "blur")}
+        c = {k: v for k, v in case.items() if k not in ("lines", "blur", "figure")}
         c.update(draw(case))
         out.append(c)
     with open(os.path.join(ROOT, "eval", "cases.json"), "w", encoding="utf-8") as f:

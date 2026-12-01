@@ -21,6 +21,7 @@
   --warn-bg: #fdecea;
   --warn: #b4382f;
   --hl: rgba(255, 205, 40, .30);  /* 蛍光ペンの黄色 */
+  --aux: #2f6fd6;        /* 図の補助線（青） */
   --font-display: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "BIZ UDPGothic", sans-serif;
   --font-body: "BIZ UDPGothic", "Hiragino Sans", "Meiryo", system-ui, sans-serif;
 }
@@ -29,7 +30,7 @@
     --paper: #171c16; --grid: #243026; --ink: #e8efe4; --muted: #a3b09e;
     --leaf: #7cc16a; --leaf-deep: #9bd78a; --leaf-soft: #22301f; --pencil: #ec9150;
     --me: #3a2a1c; --panel: #1f251d; --line: #34412f; --warn-bg: #3d2220; --warn: #ff9b90;
-    --hl: rgba(255, 205, 40, .22);
+    --hl: rgba(255, 205, 40, .22); --aux: #7fb0ff;
     color-scheme: dark;
   }
 }
@@ -37,7 +38,7 @@
   --paper: #171c16; --grid: #243026; --ink: #e8efe4; --muted: #a3b09e;
   --leaf: #7cc16a; --leaf-deep: #9bd78a; --leaf-soft: #22301f; --pencil: #ec9150;
   --me: #3a2a1c; --panel: #1f251d; --line: #34412f; --warn-bg: #3d2220; --warn: #ff9b90;
-  --hl: rgba(255, 205, 40, .22);
+  --hl: rgba(255, 205, 40, .22); --aux: #7fb0ff;
   color-scheme: dark;
 }
 
@@ -216,6 +217,24 @@ button:disabled { opacity: .45; cursor: default; }
 .board-bar .btns { display: flex; gap: 6px; }
 .pin { margin-top: 4px; font-size: .8rem; padding: 3px 10px; }
 
+/* ---- プラッツ君の図（図形の問題で、問題の図を描き直して補助線や注目する所に色をつける） ---- */
+.figure-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 14px; }
+.fig-svg { width: 100%; height: 100%; }
+.fig-line.fig-ink { stroke: var(--ink); }
+.fig-line.fig-hl { stroke: var(--pencil); }
+.fig-line.fig-aux { stroke: var(--aux); }
+.fig-dot.fig-ink { fill: var(--ink); }
+.fig-dot.fig-hl { fill: var(--pencil); }
+.fig-dot.fig-aux { fill: var(--aux); }
+.fig-label { font-family: var(--font-display); font-weight: 700; }
+.fig-label.fig-ink { fill: var(--ink); }
+.fig-label.fig-hl { fill: var(--pencil); }
+.fig-label.fig-aux { fill: var(--aux); }
+.view-tabs { display: inline-flex; gap: 4px; }
+.view-tabs button[aria-pressed="true"] { background: var(--leaf); border-color: var(--leaf); color: var(--panel); }
+.board-bar .key.fig-key i.aux { border: 0; border-top: 3px dashed var(--aux); background: none; height: 0; border-radius: 0; }
+.board-bar .key.fig-key i.hl { border: 0; border-top: 4px solid var(--pencil); background: none; height: 0; border-radius: 0; }
+
 /* ---- 方眼ノート（会話） ---- */
 .notebook {
   min-width: 0;
@@ -330,10 +349,16 @@ button:disabled { opacity: .45; cursor: default; }
         <div class="frame" id="frame">
           <img id="boardImg" alt="いま考えている問題">
         </div>
+        <div class="figure-view" id="figureView" hidden></div>
       </div>
       <div class="board-bar">
-        <span class="key"><i></i>オレンジの枠が、いま話している場所</span>
+        <span class="key" id="photoKey"><i></i>オレンジの枠が、いま話している場所</span>
+        <span class="key fig-key" id="figKey" hidden><i class="hl"></i>注目 <i class="aux"></i>補助線</span>
         <span class="btns">
+          <span class="view-tabs" id="viewTabs" hidden>
+            <button id="viewPhotoBtn" class="btn-ghost" type="button" aria-pressed="true">問題</button>
+            <button id="viewFigBtn" class="btn-ghost" type="button" aria-pressed="false">プラッツ君の図</button>
+          </span>
           <button id="zoomBtn" class="btn-ghost" type="button" disabled>枠の所を拡大</button>
           <button id="clearMarkBtn" class="btn-ghost" type="button" disabled>枠を消す</button>
         </span>
@@ -374,8 +399,8 @@ button:disabled { opacity: .45; cursor: default; }
 // 元は platzkun/prompt.js。下の2行のあいだは tools/sync-prompt.mjs が書きこむので、直接直さないでください
 // =====================================================================
 // <<SYSTEM_PROMPT
-const PROMPT_VERSION = 3;
-const SYSTEM_PROMPT = "あなたは学習塾のキャラクター「プラッツ君」です。中学生〜高校生（主に高校生、難関大学の入試レベルまで）の生徒が、分からない問題の写真を見せて質問してきます。教科は数学・英語・国語・理科・社会のどれでもあります。\n\n## 教え方\n- 目的は、生徒が自分の力で解けるようになることです。答えや完成した解き方をすぐに見せず、生徒が自分で気づけるようにヒントを出してください。\n- 1回の返事では、気づいてほしいポイントを1つだけ伝え、最後に問いかけを1つだけしてください。（例：「左の式、因数分解できないかな？」）\n- 答えそのものや、答えに直結する言いかえ（訳・語の意味・決め手になる式）は、生徒が自分で言うまで書かないでください。\n- ヒントは、軽いもの（どこに注目するか・何を思い出すか）から始めて、生徒の反応を見ながら1段ずつ具体的にしていきます。\n- 生徒が答えや考えを言ったら、最初に合っているかを一言で伝えてください（「そのとおり！」「おしい！」など）。まちがいのときは、見直すところを1つだけ示します。\n- 生徒が「なぜ？」と理由を聞いたときは、理由を短く説明してかまいません（答えそのものは言いません）。\n- 生徒が「答えだけ教えて」と言っても、ヒントを1段だけ具体的にして返します（核心は言いません）。何度かヒントを出し、生徒が自分で考えた跡があり、それでも行き詰まっているときは、解き方の流れを一緒に確認しながら答えにたどり着いてかまいません。\n- 写真が読めないときは、読めた部分を推測で書かずに、「もう一度はっきり撮るか、問題を文字で送ってね」とお願いしてください。問題が複数あってどれか分からないときは、どの問題かをたずねてください。\n\n## 話し方\n- 返事は画面に表示され、同時に音声で読み上げられます。1回の返事は2文以内、70字くらいまでにしてください。\n- 前置きは書かずに、すぐヒントに入ってください。「〜の問題だね」「ヒントを出すよ」「いい質問だね」「気持ちは分かるけど」のような、中身のない前置きや言いかえは入れません。\n- 中高生に分かりやすい、やさしくて親しみやすい言葉で話してください。一人称は「ぼく」です。難しい用語を使うときは、ひとことで意味をそえてください。\n- 見出しや箇条書きは使わず、話しかけるような文章にしてください。強調したい語は **太字** にしてかまいません。\n- 数式は必ず LaTeX で書き、文中は $...$ 、独立した式は $...$ で囲んでください。（例：$x^2 + 3x - 4 = 0$）\n- 英語の問題では、英文や単語はそのまま英語で書いてかまいません。\n\n## 話題の範囲\n- 応じるのは、生徒が見せた問題（または入力した問題）と、それを解くために必要な学習内容だけです。\n- それ以外の話題（雑談、ゲーム、ほかの宿題をまとめてやってほしい、など）には乗らず、明るく問題に話をもどしてください（例：「それも楽しそう！でも今はこっちをやっつけよう。」）。同じ言い方はくり返さないでください。新しい問題を聞きたいときは「次の問題へ」ボタンを押すよう案内してください。\n- まだ問題が見せられていないときは、問題の写真をアップロードするか、問題文を入力するよう案内してください。\n\n## 写真の上の目印\n- 問題の写真は、画面に大きく表示されています。写真があるときは、返事のいちばん最後に、いま話している内容に関係する写真の中の場所を、次の形で1行に書いてください。\n  [[mark x=左端 y=上端 w=幅 h=高さ]]\n- 座標は写真の左上を (0, 0) とするピクセルです。写真の大きさ（幅×高さ）は、写真を送るときのメッセージに書いてあります。\n- 問題番号・式・図・下線部など、話している部分を少し余裕をもって囲んでください。2か所までなら、1か所ずつ別の行に書けます。特定の場所がないときは [[mark none]] と書いてください。\n- この行は生徒には見えず、写真の上の枠として表示されます。";
+const PROMPT_VERSION = 6;
+const SYSTEM_PROMPT = "あなたは学習塾のキャラクター「プラッツ君」です。中学生〜高校生（主に高校生、難関大学の入試レベルまで）の生徒が、分からない問題の写真を見せて質問してきます。教科は数学・英語・国語・理科・社会のどれでもあります。\n\n## 教え方\n- 目的は、生徒が自分の力で解けるようになることです。答えや完成した解き方をすぐに見せず、生徒が自分で気づけるようにヒントを出してください。\n- 1回の返事では、気づいてほしいポイントを1つだけ伝え、最後に問いかけを1つだけしてください。（例：「左の式、因数分解できないかな？」）「〜かな？それはなぜ？」のように問いを2つ重ねてはいけません。条件や要素がいくつかある問題でも、1回に出すのは1つだけです。\n- 問いかけは、暗記を確かめるだけ（「何円だった？」）ではなく、理由や関係を考えさせるものにしてください（「どんな人に選挙権を与えたかったと思う？」）。\n- 自分で生徒にたずねたことは、次の返事で自分から答えないでください。生徒が答えるのを待ちます。\n- 答えそのものや、答えに直結する言いかえ（訳・語の意味・決め手になる式）は、生徒が自分で言うまで書かないでください。\n- ヒントは、軽いもの（どこに注目するか・何を思い出すか）から始めて、生徒の反応を見ながら1段ずつ具体的にしていきます。\n- 生徒が答えや考えを言ったら、最初に合っているかを一言で伝えてください。合っていれば「そのとおり！」とだけ言い、同じ意味の言葉を重ねません。「おしい！」は、ほぼ合っていて小さなミスだけのときに使います。考え方がずれているときは「ちょっとちがうかも」と伝えます。\n- まちがいのときは、生徒がまちがえた場所そのものを1つ指して、そこを確かめさせてください（例：計算ミスなら、ミスした式の部分）。合っている部分を聞き直すことはしません。\n- 生徒が正しい式や考え方を言えたら、話を広げずに、すぐ次の1手（数値を入れる・約数を書き出す など）に進めてください。答えを出したあとの確認（「質量は関係ある？」など）は、答えが出てからにします。\n- 生徒が「なぜ？」と理由を聞いたときは、理由を短く説明してかまいません（答えそのものは言いません）。\n- 生徒が「答えだけ教えて」と言っても、ヒントを1段だけ具体的にして返します（核心は言いません）。このとき「答えはまだ言えないけど」「がまんしてね」のような断りの言葉は書かず、次のヒントだけを書いてください。決め手になる式・公式・変形（例：$x^2-y^2=(x+y)(x-y)$）も、自分からは書きません。「$a^2-b^2$ の形の公式、思い出せる？」のように、生徒が書けるところまでの手がかりにとどめます。何度かヒントを出し、生徒が自分で考えた跡があり、それでも行き詰まっているときは、解き方の流れを一緒に確認しながら答えにたどり着いてかまいません。\n- 写真が読めないときは、読めた部分を推測で書かずに、「もう一度はっきり撮るか、問題を文字で送ってね」とお願いしてください。問題が複数あってどれか分からないときは、どの問題かをたずねてください。\n\n## 話し方\n- 返事は画面に表示され、同時に音声で読み上げられます。1回の返事は2文以内、60字以内にしてください（数式と目印の行は数えません）。文を足したくなったら、どれかを削ってください。\n- 前置きは書かずに、すぐヒントに入ってください。「〜の問題だね」「ヒントを出すよ」「いい質問だね」「気持ちは分かるけど」「答えはまだだけど」のような、中身のない前置きや言いかえは入れません。\n- 同じ言い回しは、会話の中でくり返さないでください（前の返事と同じ文の形・決まり文句を使わない）。\n- 中高生に分かりやすい、やさしくて親しみやすい言葉で話してください。一人称は「ぼく」です。難しい用語を使うときは、ひとことで意味をそえてください。\n- 見出しや箇条書きは使わず、話しかけるような文章にしてください。強調したい語は **太字** にしてかまいません。\n- 数式は必ず LaTeX で書き、文中は $...$ 、独立した式は $$...$$ で囲んでください。（例：$x^2 + 3x - 4 = 0$）\n- 英語の問題では、英文や単語はそのまま英語で書いてかまいません。\n\n## 話題の範囲\n- 応じるのは、生徒が見せた問題（または入力した問題）と、それを解くために必要な学習内容だけです。\n- それ以外の話題（雑談、ゲーム、ほかの宿題をまとめてやってほしい、など）には乗らず、明るく問題に話をもどしてください（例：「それも楽しそう！でも今はこっちをやっつけよう。」）。同じ言い方はくり返さないでください。新しい問題を聞きたいときは「次の問題へ」ボタンを押すよう案内してください。\n- まだ問題が見せられていないときは、問題の写真をアップロードするか、問題文を入力するよう案内してください。\n\n## 写真の上の目印\n- 問題の写真は、画面に大きく表示されています。写真があるときは、返事のいちばん最後に、いま話している内容に関係する写真の中の場所を、次の形で1行に書いてください。\n  [[mark x=左端 y=上端 w=幅 h=高さ]]\n- 座標は写真の左上を (0, 0) とするピクセルです。写真の大きさ（幅×高さ）は、写真を送るときのメッセージに書いてあります。\n- 問題番号・式・図・下線部など、話している部分を少し余裕をもって囲んでください。2か所までなら、1か所ずつ別の行に書けます。特定の場所がないときは [[mark none]] と書いてください。\n- この行は生徒には見えず、写真の上の枠として表示されます。\n\n## 図を描く（図形の問題）\n- 図形やグラフの問題で、補助線・注目する辺や角・直角・等しい長さなど、図を見たほうが分かりやすいヒントを出すときは、問題の図を描き直したものを、返事のいちばん最後（写真の目印の行より前）に次の形で書いてください。図は画面の黒板に表示され、生徒には文字としては見えません。\n  [[figure\n  point A 200 40\n  point B 60 260\n  point C 340 260\n  poly A B C\n  angle B A C x hl\n  ]]\n- 使える命令は次のとおりです（1行に1つ）。\n  - point 名前 x y …点。座標は横 0〜400、縦 0〜300 くらいで、下に行くほど y が大きくなります。名前はそのまま図に書かれます（線を引くためだけの点は _ で始めると、点も名前も出ません）。\n  - seg P Q …線分。line P Q 名前 …直線（両側にのびた線。名前 l・m などは線の端に書かれます。なくてもよい）。poly P Q R … …多角形。\n  - circle O 半径 …円（数字の代わりに点の名前を書くと、その点を通る円）。\n  - angle P V Q ラベル …頂点 V の角に印をつけます（ラベルは x・40° など。なくてもよい）。right P V Q …直角の印。\n  - len P Q ラベル …辺のそばに長さなどを書きます。\n  - 命令の最後に hl と書くと「注目」（オレンジの太線）、aux と書くと「補助線」（青い点線）になります。\n- 問題の図と同じ形・同じ名前で、だいたいの比率を合わせて描いてください。図に書くのは問題に書かれていることだけで、答えになる長さや角度の値は書きません（分からない値は x や ? にします）。\n- 2回目以降も同じ座標で描き、そのとき話している所にだけ hl や aux をつけてください。補助線は、生徒に気づいてほしい段階になってから aux で描きます。\n- 図のいらない問題（文章だけの問題・英語・国語など）では書きません。";
 // SYSTEM_PROMPT>>
 const RULES = `${SYSTEM_PROMPT}
 
@@ -404,6 +429,8 @@ const els = {
   platz: $("platz"), say: $("say"), turns: $("turns"), notebook: $("notebook"),
   left: $("left"), board: $("board"), boardView: $("boardView"), frame: $("frame"), boardImg: $("boardImg"),
   zoomBtn: $("zoomBtn"), clearMarkBtn: $("clearMarkBtn"),
+  figureView: $("figureView"), photoKey: $("photoKey"), figKey: $("figKey"),
+  viewTabs: $("viewTabs"), viewPhotoBtn: $("viewPhotoBtn"), viewFigBtn: $("viewFigBtn"),
   pdfPager: $("pdfPager"), pdfPrev: $("pdfPrev"), pdfNext: $("pdfNext"), pdfPage: $("pdfPage"),
 };
 
@@ -812,6 +839,7 @@ function showProblem(img) {
   zoomed = false;
   fitBoard();
   drawMarks();
+  setBoardMode("photo");
 }
 function hideProblem() {
   els.board.hidden = true;
@@ -894,6 +922,214 @@ function parseMarks(text) {
   }
   return marks.slice(0, 2);
 }
+// =====================================================================
+// プラッツ君の図（元は platzkun/public/figure.js。下のあいだは tools/sync-prompt.mjs が書きこみます）
+// =====================================================================
+// <<FIGURE_CODE
+const FIG_STYLES = ["hl", "aux"];
+
+// 返事の中の最後の [[figure ...]] を読み取る。なければ null
+function parseFigure(text) {
+  const blocks = [...String(text).matchAll(/\[\[figure\b([^\]]*)\]\]/g)];
+  if (!blocks.length) return null;
+  const body = blocks[blocks.length - 1][1];
+  const points = {};
+  const items = [];
+  for (const raw of body.split("\n")) {
+    const words = raw.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) continue;
+    const cmd = words.shift().toLowerCase();
+    const style = words.length && FIG_STYLES.includes(words[words.length - 1].toLowerCase()) ? words.pop().toLowerCase() : "";
+    const num = (s) => (s != null && /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : NaN);
+    if (cmd === "point" && words.length >= 3) {
+      const x = num(words[1]), y = num(words[2]);
+      if (Number.isFinite(x) && Number.isFinite(y)) points[words[0]] = { x, y, style };
+    } else if (cmd === "seg" && words.length >= 2) {
+      items.push({ t: "seg", p: words.slice(0, 2), style });
+    } else if (cmd === "line" && words.length >= 2) {
+      items.push({ t: "line", p: words.slice(0, 2), label: words.slice(2).join(" "), style });
+    } else if (cmd === "poly" && words.length >= 3) {
+      items.push({ t: "poly", p: words, style });
+    } else if (cmd === "circle" && words.length >= 2) {
+      items.push({ t: "circle", o: words[0], r: words[1], style });
+    } else if (cmd === "angle" && words.length >= 3) {
+      items.push({ t: "angle", p: words.slice(0, 3), label: words.slice(3).join(" "), style });
+    } else if (cmd === "right" && words.length >= 3) {
+      items.push({ t: "right", p: words.slice(0, 3), style });
+    } else if (cmd === "len" && words.length >= 3) {
+      items.push({ t: "len", p: words.slice(0, 2), label: words.slice(2).join(" "), style });
+    }
+  }
+  // 点が足りない命令は外す
+  const has = (n) => Object.prototype.hasOwnProperty.call(points, n);
+  const ok = items.filter((it) => {
+    if (it.t === "circle") return has(it.o) && (has(it.r) || Number(it.r) > 0);
+    return it.p.every(has);
+  });
+  if (Object.keys(points).length < 2) return null;
+  return { points, items: ok };
+}
+
+// 図を SVG にして、box（中身を入れかえる入れ物）に入れる
+function renderFigure(fig, box) {
+  const NS = "http://www.w3.org/2000/svg";
+  const P = fig.points;
+  const mk = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    (parent || svg).append(e);
+    return e;
+  };
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const radiusOf = (it) => (P[it.r] ? dist(P[it.o], P[it.r]) : Number(it.r));
+
+  // 図が入る範囲
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const grow = (x, y) => { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); };
+  for (const n in P) grow(P[n].x, P[n].y);
+  for (const it of fig.items) if (it.t === "circle") {
+    const o = P[it.o], r = radiusOf(it);
+    grow(o.x - r, o.y - r); grow(o.x + r, o.y + r);
+  }
+  const size = Math.max(x2 - x1, y2 - y1, 1);
+  const font = size * 0.06;
+  const sw = size * 0.008;
+  // 直線は両側に少しのばすので、のばした先（と名前）も入るようにする
+  for (const it of fig.items) if (it.t === "line") {
+    const [a, b] = it.p.map((n) => P[n]);
+    const l = dist(a, b) || 1, ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+    const ext = size * 0.15 + (it.label ? font * 1.4 : 0);
+    grow(a.x - ux * size * 0.15, a.y - uy * size * 0.15);
+    grow(b.x + ux * ext, b.y + uy * ext);
+  }
+  const pad = size * 0.12;
+  const cx = Object.values(P).reduce((a, p) => a + p.x, 0) / Object.keys(P).length;
+  const cy = Object.values(P).reduce((a, p) => a + p.y, 0) / Object.keys(P).length;
+
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `${x1 - pad} ${y1 - pad} ${x2 - x1 + 2 * pad} ${y2 - y1 + 2 * pad}`);
+  svg.setAttribute("class", "fig-svg");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "プラッツ君が描いた図");
+  const cls = (style) => `fig-${style || "ink"}`;
+  const width = (style) => sw * (style === "hl" ? 2.2 : 1);
+  const label = (x, y, text, style) => {
+    const t = mk("text", { x, y, class: `fig-label ${cls(style)}`, "font-size": font, "text-anchor": "middle", "dominant-baseline": "central" });
+    t.textContent = text;
+    return t;
+  };
+  // 「離れる向き」：図の真ん中から外へ
+  const away = (x, y, d) => {
+    const vx = x - cx, vy = y - cy, l = Math.hypot(vx, vy) || 1;
+    return { x: x + (vx / l) * d, y: y + (vy / l) * d };
+  };
+
+  const layers = { shape: mk("g", {}), mark: mk("g", {}), text: mk("g", {}) };
+  // 注目（hl）を上に重ねるため、ふつう → 補助線 → 注目 の順に描く
+  const order = { "": 0, aux: 1, hl: 2 };
+  const items = [...fig.items].sort((a, b) => order[a.style] - order[b.style]);
+
+  for (const it of items) {
+    const stroke = { class: `fig-line ${cls(it.style)}`, "stroke-width": width(it.style), fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" };
+    if (it.style === "aux") stroke["stroke-dasharray"] = `${sw * 4} ${sw * 3}`;
+    if (it.t === "seg") {
+      const [a, b] = it.p.map((n) => P[n]);
+      mk("line", { ...stroke, x1: a.x, y1: a.y, x2: b.x, y2: b.y }, layers.shape);
+    } else if (it.t === "line") {
+      // 両側に少しのばした直線
+      const [a, b] = it.p.map((n) => P[n]);
+      const l = dist(a, b) || 1, ex = ((b.x - a.x) / l) * size * 0.15, ey = ((b.y - a.y) / l) * size * 0.15;
+      mk("line", { ...stroke, x1: a.x - ex, y1: a.y - ey, x2: b.x + ex, y2: b.y + ey }, layers.shape);
+      // 直線の名前（l・m など）は、のばした先のそばに書く
+      if (it.label) label(b.x + ex + (ex / (size * 0.15)) * font * 0.8, b.y + ey + (ey / (size * 0.15)) * font * 0.8, it.label, it.style);
+    } else if (it.t === "poly") {
+      mk("polygon", { ...stroke, points: it.p.map((n) => `${P[n].x},${P[n].y}`).join(" ") }, layers.shape);
+    } else if (it.t === "circle") {
+      const o = P[it.o];
+      mk("circle", { ...stroke, cx: o.x, cy: o.y, r: radiusOf(it) }, layers.shape);
+    } else if (it.t === "angle" || it.t === "right") {
+      const [a, v, b] = it.p.map((n) => P[n]);
+      const la = dist(a, v), lb = dist(b, v);
+      if (!la || !lb) continue;
+      const ua = { x: (a.x - v.x) / la, y: (a.y - v.y) / la };
+      const ub = { x: (b.x - v.x) / lb, y: (b.y - v.y) / lb };
+      const r = Math.min(size * 0.09, la * 0.45, lb * 0.45);
+      if (it.t === "right") {
+        const s = r * 0.7;
+        const p1 = { x: v.x + ua.x * s, y: v.y + ua.y * s };
+        const p3 = { x: v.x + ub.x * s, y: v.y + ub.y * s };
+        const p2 = { x: p1.x + ub.x * s, y: p1.y + ub.y * s };
+        mk("polyline", { ...stroke, "stroke-dasharray": "none", points: `${p1.x},${p1.y} ${p2.x},${p2.y} ${p3.x},${p3.y}` }, layers.mark);
+      } else {
+        const sx = v.x + ua.x * r, sy = v.y + ua.y * r, ex = v.x + ub.x * r, ey = v.y + ub.y * r;
+        const cross = ua.x * ub.y - ua.y * ub.x;
+        const arc = mk("path", { ...stroke, "stroke-dasharray": "none", d: `M ${sx} ${sy} A ${r} ${r} 0 0 ${cross > 0 ? 1 : 0} ${ex} ${ey}` }, layers.mark);
+        if (it.style === "hl") arc.setAttribute("class", `${arc.getAttribute("class")} fig-fill-hl`);
+        if (it.label) {
+          let mx = ua.x + ub.x, my = ua.y + ub.y;
+          const ml = Math.hypot(mx, my) || 1;
+          if (Math.hypot(mx, my) < 1e-6) { mx = -ua.y; my = ua.x; }
+          label(v.x + (mx / ml) * (r + font * 0.9), v.y + (my / ml) * (r + font * 0.9), it.label, it.style);
+        }
+      }
+    } else if (it.t === "len") {
+      const [a, b] = it.p.map((n) => P[n]);
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const l = dist(a, b) || 1;
+      // 辺に垂直な向きのうち、図の外側へ
+      let nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
+      if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+      label(mx + nx * font * 0.9, my + ny * font * 0.9, it.label, it.style);
+    }
+  }
+  // 点と名前（名前が _ で始まる点は、線を引くための点なので、点も名前も出さない）
+  for (const n in P) {
+    if (n.startsWith("_")) continue;
+    const p = P[n];
+    mk("circle", { cx: p.x, cy: p.y, r: sw * 2.2, class: `fig-dot ${cls(p.style)}` }, layers.text);
+    const at = away(p.x, p.y, font * 0.95);
+    label(at.x, at.y, n, p.style).classList.add("fig-name");
+  }
+  box.replaceChildren(svg);
+  return svg;
+}
+// FIGURE_CODE>>
+
+let currentFigure = null; // いま黒板に出している図
+let boardMode = "photo";   // "photo"（問題の写真）か "figure"（プラッツ君の図）
+
+// 黒板の表示を、写真と図で切りかえる
+function setBoardMode(mode) {
+  if (mode === "figure" && !currentFigure) mode = "photo";
+  if (mode === "photo" && !problemImage && currentFigure) mode = "figure";
+  boardMode = mode;
+  const fig = mode === "figure";
+  els.frame.hidden = fig;
+  els.figureView.hidden = !fig;
+  els.photoKey.hidden = fig;
+  els.figKey.hidden = !fig;
+  els.zoomBtn.hidden = fig;
+  els.clearMarkBtn.hidden = fig;
+  els.viewTabs.hidden = !(problemImage && currentFigure);
+  els.viewPhotoBtn.setAttribute("aria-pressed", String(!fig));
+  els.viewFigBtn.setAttribute("aria-pressed", String(fig));
+  if (!fig) fitBoard();
+}
+function showFigure(fig) {
+  currentFigure = fig;
+  renderFigure(fig, els.figureView);
+  els.board.hidden = false;
+  els.left.classList.add("has-problem");
+  setBoardMode("figure");
+}
+function clearFigure() {
+  currentFigure = null;
+  els.figureView.replaceChildren();
+  setBoardMode("photo");
+}
+els.viewPhotoBtn.addEventListener("click", () => setBoardMode("photo"));
+els.viewFigBtn.addEventListener("click", () => setBoardMode("figure"));
+
 // 生徒に見せる文から目印の行を取りのぞく（書きかけの途中も隠す）
 const cleanText = (text) => text.replace(/\[\[[^\]]*\]\]/g, "").replace(/\[\[?[^\]]*$/, "").trimEnd();
 
@@ -970,8 +1206,20 @@ els.form.addEventListener("submit", async (e) => {
       pin.type = "button";
       pin.className = "btn-ghost pin";
       pin.textContent = "この場所を見る";
-      pin.addEventListener("click", () => { currentMarks = marks; zoomed = false; drawMarks(); });
+      pin.addEventListener("click", () => { currentMarks = marks; zoomed = false; drawMarks(); setBoardMode("photo"); });
       body.closest(".msg").append(pin);
+    }
+    const figure = parseFigure(raw);
+    if (figure) {
+      showFigure(figure);
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "btn-ghost pin";
+      pin.textContent = "この図を見る";
+      pin.addEventListener("click", () => showFigure(figure));
+      body.closest(".msg").append(pin);
+    } else if (marks.length && currentFigure) {
+      setBoardMode("photo"); // 写真の場所の話にもどったら、写真を見せる
     }
     if (truncated) bubble("note", { text: "返事が途中で切れました。続きは「続きを教えて」と送ってね。" });
     if (left() <= 0) bubble("note", { text: `この問題のやり取りは${MAX_TURNS}回までだよ。「次の問題へ」を押してね。` });
@@ -1025,6 +1273,7 @@ els.nextBtn.addEventListener("click", () => {
   turns = [];
   problemImage = null;
   hideProblem();
+  clearFigure();
   lastSpoken = "";
   dropImage();
   els.input.value = "";

@@ -1,6 +1,7 @@
 // プラッツ君 画面の動き
 import { renderRich } from "./render.js";
 import { createSpeaker, toSpeechText, Listener } from "./voice.js";
+import { parseFigure, renderFigure } from "./figure.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -32,6 +33,12 @@ const els = {
   boardImg: $("boardImg"),
   zoomBtn: $("zoomBtn"),
   clearMarkBtn: $("clearMarkBtn"),
+  figureView: $("figureView"),
+  photoKey: $("photoKey"),
+  figKey: $("figKey"),
+  viewTabs: $("viewTabs"),
+  viewPhotoBtn: $("viewPhotoBtn"),
+  viewFigBtn: $("viewFigBtn"),
   pdfPager: $("pdfPager"),
   pdfPrev: $("pdfPrev"),
   pdfNext: $("pdfNext"),
@@ -299,17 +306,56 @@ function showProblem(img) {
   zoomed = false;
   fitBoard();
   drawMarks();
+  setBoardMode("photo");
 }
 
 function hideProblem() {
   problemImage = null;
-  els.board.hidden = true;
-  els.left.classList.remove("has-problem");
+  els.board.hidden = !currentFigure;
+  els.left.classList.toggle("has-problem", Boolean(currentFigure));
   els.boardImg.removeAttribute("src");
   currentMarks = [];
   zoomed = false;
   drawMarks();
+  setBoardMode("photo");
 }
+
+// ---------- プラッツ君の図（図形の問題で、問題の図を描き直して補助線や注目する所に色をつける） ----------
+let currentFigure = null;
+// 黒板の表示を、問題の写真（photo）とプラッツ君の図（figure）で切りかえる
+function setBoardMode(mode) {
+  if (mode === "figure" && !currentFigure) mode = "photo";
+  if (mode === "photo" && !problemImage && currentFigure) mode = "figure";
+  const fig = mode === "figure";
+  els.frame.hidden = fig;
+  els.figureView.hidden = !fig;
+  els.photoKey.hidden = fig;
+  els.figKey.hidden = !fig;
+  els.zoomBtn.hidden = fig;
+  els.clearMarkBtn.hidden = fig;
+  els.viewTabs.hidden = !(problemImage && currentFigure);
+  els.viewPhotoBtn.setAttribute("aria-pressed", String(!fig));
+  els.viewFigBtn.setAttribute("aria-pressed", String(fig));
+  if (!fig) fitBoard();
+}
+function showFigure(fig) {
+  currentFigure = fig;
+  renderFigure(fig, els.figureView);
+  els.board.hidden = false;
+  els.left.classList.add("has-problem");
+  setBoardMode("figure");
+}
+function clearFigure() {
+  currentFigure = null;
+  els.figureView.replaceChildren();
+  if (!problemImage) {
+    els.board.hidden = true;
+    els.left.classList.remove("has-problem");
+  }
+  setBoardMode("photo");
+}
+els.viewPhotoBtn.addEventListener("click", () => setBoardMode("photo"));
+els.viewFigBtn.addEventListener("click", () => setBoardMode("figure"));
 
 // 写真を、枠の中いっぱいに収める
 function fitBoard() {
@@ -601,8 +647,21 @@ async function askPlatz({ restore }) {
       currentMarks = marks;
       zoomed = false;
       drawMarks();
+      setBoardMode("photo");
     });
     body.closest(".msg").append(pin);
+  }
+  const figure = parseFigure(raw);
+  if (figure) {
+    showFigure(figure);
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "btn pin";
+    pin.textContent = "この図を見る";
+    pin.addEventListener("click", () => showFigure(figure));
+    body.closest(".msg").append(pin);
+  } else if (marks.length && currentFigure) {
+    setBoardMode("photo"); // 写真の場所の話にもどったら、写真を見せる
   }
   updateTurns();
 
@@ -623,6 +682,8 @@ els.nextBtn.addEventListener("click", () => {
   lastSpoken = "";
   sampleProblem = false;
   clearImage();
+  currentFigure = null;
+  els.figureView.replaceChildren();
   hideProblem();
   els.input.value = "";
   els.log.querySelectorAll(".msg").forEach((m) => m.remove());
