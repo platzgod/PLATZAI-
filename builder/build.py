@@ -340,7 +340,7 @@ def build(src_path, out_path, sample=None):
         ko, ky = subjects[subj]
         show = bool(ko or ky)
         for k in range(BLOCK):
-            hide = not show or (show and not ko and k >= 2 and not ws_plan.cell(r + k, COL_KY).value)
+            hide = not show or (show and not ko and k >= 2 and k not in (4, 5) and not ws_plan.cell(r + k, COL_KY).value)
             ws_plan.row_dimensions[r + k].hidden = hide
 
     for ws in (old_plan, old_mock, old_rep, old_set):
@@ -1017,14 +1017,62 @@ def build_mock(ws, old):
     for col in "CDEFGH":
         ws[f"{col}14"] = f'=IFERROR(LOOKUP(2,1/({col}$6:{col}$13<>""),{col}$6:{col}$13),"")'
         ws[f"{col}15"] = f'=IF(OR({col}14="",{col}5=""),"",{col}14-{col}5)'
-    ws["A18"] = "② 家庭学習推奨教材（全教科）　※ おすすめカリキュラムの反映で自動入力。『現在（周）』を毎回入力"
+    ws["A18"] = "② 家庭学習推奨教材（全教科）　※ おすすめカリキュラムの反映で自動入力。『現在（周）』は生徒にヒアリングして毎回入力"
     ws["A2"] = "※ 目標（志望校）の総合はデータシート（志望校マスタ）から自動で入ります。教科別の目標は手入力"
     ws["A2"].font = font(8, color=GRAY)
-    ws.print_area = "A1:J30"
+    build_mock_tests(ws)
+    ws.print_area = f"A1:J{RP.TIME_ROW_LAST}"
     ws.page_setup.orientation, ws.page_setup.paperSize = "portrait", 9
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 1
     copy_cf(old, ws, rmap=rmap)
+
+
+def build_mock_tests(ws):
+    """模試・自学 ③ 確認テストの結果 ／ ④ 家庭学習時間（成績表の ①③ で使う）"""
+    tf, tn = RP.TEST_FIRST, RP.TEST_N
+    head = tf - 2
+    for r, text in ((head, "③ 確認テストの結果　※ 塾の確認テスト。実施した順に上から入力（得点率は自動）"),
+                    (RP.TIME_HEAD, "④ 家庭学習時間（1週間）　※ 目標は講師が決め、実績は生徒にヒアリングして入力")):
+        ws.merge_cells(f"A{r}:H{r}")
+        ws.cell(r, 1, text)._style = copy(ws["A18"]._style)
+        for c in range(2, 9):
+            ws.cell(r, c)._style = copy(ws.cell(18, c)._style)
+        ws.row_dimensions[r].height = ws.row_dimensions[18].height
+    hdr = tf - 1
+    for c, t in enumerate(("単元（テストの範囲）", "科目", "実施日", "得点", "満点", "得点率", "メモ"), start=1):
+        cell = ws.cell(hdr, c, t)
+        cell._style = copy(ws.cell(19, min(c, 6))._style)
+    ws.cell(hdr, 8)._style = copy(ws.cell(19, 8)._style)
+    ws.merge_cells(f"G{hdr}:H{hdr}")
+    ws.row_dimensions[hdr].height = ws.row_dimensions[19].height
+    src = {1: 1, 2: 2, 3: 4, 4: 4, 5: 3, 6: 5, 7: 6, 8: 8}     # 書式の元（教材の表の列）
+    for i in range(tn):
+        r = tf + i
+        for c, sc in src.items():
+            ws.cell(r, c)._style = copy(ws.cell(20, sc)._style)
+        ws.merge_cells(f"G{r}:H{r}")
+        ws.cell(r, 3).number_format = "m/d"
+        ws.cell(r, 6).value = f'=IF(OR(D{r}="",E{r}="",E{r}=0),"",MIN(1,D{r}/E{r}))'
+        ws.cell(r, 6).number_format = "0%"
+        ws.row_dimensions[r].height = ws.row_dimensions[20].height
+    dv = DataValidation(type="list", formula1='"' + ",".join(D.SUBJECT_NAMES) + '"', allow_blank=True)
+    ws.add_data_validation(dv)
+    dv.add(f"B{tf}:B{tf + tn - 1}")
+    ws.conditional_formatting.add(f"F{tf}:F{tf + tn - 1}", DataBarRule(start_type="num", start_value=0, end_type="num",
+                                                                        end_value=1, color="78A0DC"))
+    for r, lab in ((RP.TIME_HEAD + 1, "目標（1週間の家庭学習時間）"), (RP.TIME_HEAD + 2, "実績（直近1週間・ヒアリング）")):
+        ws.cell(r, 1, lab)._style = copy(ws.cell(20, 1)._style)
+        ws.cell(r, 2)._style = copy(ws.cell(20, 4)._style)
+        ws.cell(r, 2).number_format = '0.0"時間"'
+        ws.row_dimensions[r].height = ws.row_dimensions[20].height
+    ws["J8"], ws["J10"] = "確認テスト", "家庭学習時間"
+    ws["J8"]._style = ws["J10"]._style = copy(ws["J6"]._style)
+    ws["J9"] = f'=IFERROR(AVERAGE(F{tf}:F{tf + tn - 1}),"")'
+    ws["J11"] = f'=IF(OR({RP.TIME_GOAL}="",{RP.TIME_ACT}="",N({RP.TIME_GOAL})=0),"",MIN(1,{RP.TIME_ACT}/{RP.TIME_GOAL}))'
+    for ref in ("J9", "J11"):
+        ws[ref]._style = copy(ws["J7"]._style)
+        ws[ref].number_format = "0%"
 
 
 # ============================================================ 成績表
@@ -1108,13 +1156,15 @@ def build_howto(ws):
         ("受講した回・進んだ月は、セルをダブルクリック（タブレットはダブルタップ）で ☑。もう一度で外れます。右側は共通テスト対策（9月〜12月）。", ""),
         ("設定シートの終了日を過ぎても ☑ がない回・☐ は赤くなります。S列に科目ごとの進捗（回数・遅れ・％）。", ""),
         ("講座や教材を個別に変えたいときは、管理表のセルを直接書き換えてかまいません（再反映すると元に戻ります）。", ""),
+        ("【塾】【家】の帯に教材名を書き込むと、下の行に ☐ が自動で入ります（生徒に聞いた家庭学習の教材を足すときなど）。共通テストだけの科目にも家庭学習の行があります。", ""),
         ("2-2. 配布用カリキュラム（生徒に渡す・A3横）", "h"),
         ("管理表からチェック欄・進捗・空欄を除いて自動で作られます（反映のたびに更新）。共通テスト講座は各科目の9〜12月に入ります。『配布用を印刷』ボタンで印刷。", ""),
+        ("教材の行には科目ごとに①②③の番号（成績表②テキストの進捗と対応）。家庭学習の行は全科目に出し、教材がなければ空欄（手書き用）。英語は学習目的別の段（単語／文法／解釈／長文／英作文）。", ""),
         ("3. 模試・自学シート", "h"),
-        ("模試の偏差値を古い順に入力。② の家庭学習推奨教材は反映時に自動で並ぶので、『現在（周）』だけ毎回入力。", ""),
+        ("② の家庭学習推奨教材は反映時に自動で並ぶので、『現在（周）』を生徒にヒアリングして毎回入力。③ 確認テストは単元・科目・得点・満点を実施順に入力（得点率は自動）。④ 家庭学習時間は1週間の目標と実績（ヒアリング）。① 模試の表は記録用（成績表には出ません）。", ""),
         ("4. 成績表（A4縦）", "h"),
-        ("A4縦1枚：①志望校までの達成度（ドーナツ）②講座の受講状況（科目別）③模試の偏差値の推移（折れ線＋目標・最新・差）④家庭学習推奨教材。", ""),
-        ("『成績表を印刷』ボタンで、使っていない科目・教材の行を隠して印刷プレビューを開きます。総合達成度＝講座の受講・模試・家庭学習教材の平均。", ""),
+        ("A4縦1枚：①志望校までの達成度（ドーナツ：総合・テキスト・確認テスト・家庭学習時間）②テキストの進捗（科目別：塾の教材・家庭学習・共通テストの毎月チェック）③確認テストの結果（単元別の得点率）④家庭学習教材の到達度。", ""),
+        ("『成績表を印刷』ボタンで、使っていない科目・教材の行を隠して印刷プレビューを開きます。総合達成度＝テキスト・確認テスト・家庭学習時間の平均。", ""),
         ("5. 設定シート", "h"),
         ("年度（生徒の高3の年度）・各期間の終了日・標準パターン（系統ごとの受験科目の✓）を管理します。", ""),
         ("6. マスタ（志望校・パターン一覧・教材・講座・カリキュラムDB・共テDB）", "h"),

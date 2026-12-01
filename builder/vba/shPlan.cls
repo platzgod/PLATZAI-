@@ -29,3 +29,33 @@ Private Sub Worksheet_BeforeDoubleClick(ByVal Target As Range, Cancel As Boolean
         If Left(v, 1) = mark Then c.Value = Mid(v, 2) Else c.Value = mark & v
     End If
 End Sub
+
+' 塾の教材・家庭学習の行（帯）に教材名を書き込んだら、下の行（毎月チェック）に未チェックの印を入れる。消したら印も消す
+'  （生徒に聞いた家庭学習の教材を書き足したとき、成績表の「テキストの進捗」に数えられるようにするため）
+Private Sub Worksheet_Change(ByVal Target As Range)
+    Dim area As Range, c As Range, off As Long, lastRow As Long, v As String, k As Long, below As Range
+    If gBusy Then Exit Sub
+    If Target.Cells.Count > 40 Then Exit Sub
+    lastRow = FIRST_ROW + NSUB * BLOCK - 1
+    On Error GoTo done
+    Application.EnableEvents = False
+    For Each c In Target.Cells
+        If c.Row >= FIRST_ROW And c.Row <= lastRow And c.Column >= 2 And c.Column <= 1 + NPER Then
+            off = (c.Row - FIRST_ROW) Mod BLOCK
+            If off = 2 Or off = 4 Then
+                Set area = c.MergeArea
+                v = Trim(CStr(area.Cells(1, 1).Value))
+                For k = 1 To area.Columns.Count
+                    Set below = Me.Cells(c.Row + 1, area.Column + k - 1)
+                    If v = "" Or Left(v, 1) = "（" Then
+                        below.Value = ""
+                    ElseIf CStr(below.Value) = "" Then
+                        below.Value = ChrW(&H2610)
+                    End If
+                Next k
+            End If
+        End If
+    Next c
+done:
+    Application.EnableEvents = True
+End Sub

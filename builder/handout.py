@@ -2,6 +2,10 @@
 
 管理表から、チェック欄・進捗・空欄を除いて組み直す。VBA の MakeHandout（modHandout.bas）と同じ規則。
   - 科目ごとに、中身のある行だけを並べる：映像講座／受講回／塾の教材／家庭学習／共通テスト
+  - ただし家庭学習の行は、表示する科目すべてに出す（教材がなければ空欄＝生徒に聞いて手書きする欄）
+  - 教材の行（塾の教材・家庭学習・共通テスト）には科目ごとに①②③…の番号を付ける（成績表のテキストの進捗と対応）
+  - 英語は学習目的別の段にする：映像講座／単語／文法／解釈／長文／英作文（受講回の行は出さない）。
+    【塾】【家】の帯を「＋」「→」「・」で区切り、教材名の言葉で目的ごとの段に振り分ける（EN_PURPOSES）
   - 受講回の ☑ と ※ は表示しない。教材の【塾】【家】は行見出しにあるので外す
   - 共通テスト講座は、9月〜12月の位置に「講座名：回 → 回 …」の1本の帯で入れる
 """
@@ -25,8 +29,60 @@ GRAY = "6B7488"
 LINE = "C9CED8"
 EMPTY = "F4F5F8"   # 中身のないマス
 KIND_LABEL = {"講座": "映像講座", "回": "受講回", "塾": "塾の教材", "家": "家庭学習", "共テ": "共通テスト"}
-ROW_H = {"講座": 20, "回": 14, "塾": 18, "家": 18, "共テ": 18}
+ROW_H = {"講座": 20, "回": 14, "塾": 18, "家": 18, "共テ": 18, "目的": 18}
 CHECK = "☑"
+NUMBERED = ("塾", "家", "共テ")          # 番号（①②③）を付ける行
+EN_SUBJ = "英語"
+# 英語の学習目的の段（上から）と、振り分けに使う言葉（上の段から順に調べ、どれにも当たらなければ「長文」）
+EN_PURPOSES = [
+    ("単語", ("単語", "ターゲット", "鉄壁", "熟語", "パス単", "英単")),
+    ("文法", ("文法", "Vintage", "ヴィンテージ", "ネクステ", "Next Stage", "Scramble", "スクランブル", "語法", "UPGRADE", "アップグレード")),
+    ("解釈", ("解釈", "ポレポレ", "精読", "構文")),
+    ("長文", ("長文", "読解", "リスニング", "要約", "過去問", "ポラリス", "ハイパートレーニング", "ソルーション", "速読")),
+    ("英作文", ("英作文", "ドラゴン", "和文英訳", "自由英作")),
+]
+EN_DEFAULT = "長文"
+SEPS = ("＋", "→")
+
+
+def circled(n):
+    return chr(0x2460 + n - 1) if 1 <= n <= 20 else str(n)
+
+
+def purpose_of(text):
+    """英語の教材名 → 学習目的（当たらなければ None）"""
+    for name, words in EN_PURPOSES:
+        for w in words:
+            if w in text:
+                return name
+    return None
+
+
+def split_purposes(text):
+    """英語の帯の文言を目的ごとに分ける → {目的: 文言}（区切りの「＋」「→」はそのまま残す）。
+    「・」は両側がそれぞれ別の目的に当たるときだけ区切る（例：ターゲット1900・Vintage 総復習）"""
+    pieces, sep, buf = [], "", ""
+    for ch in text:
+        if ch in SEPS:
+            if buf.strip():
+                pieces.append((sep, buf.strip()))
+            sep, buf = ch, ""
+        else:
+            buf += ch
+    if buf.strip():
+        pieces.append((sep, buf.strip()))
+    out = []
+    for sp, pc in pieces:
+        parts = pc.split("・")
+        if len(parts) > 1 and all(purpose_of(x) for x in parts) and len({purpose_of(x) for x in parts}) > 1:
+            out += [(sp if i == 0 else "＋", x.strip()) for i, x in enumerate(parts)]
+        else:
+            out.append((sp, pc))
+    res = {}
+    for sp, pc in out:
+        k = purpose_of(pc) or EN_DEFAULT
+        res[k] = (res[k] + sp + pc) if k in res else pc
+    return res
 
 
 def tint(rgb, t):
@@ -61,27 +117,52 @@ def clean(kind, text):
     return t
 
 
+def _spans(ws_plan, r, kind, spans_at):
+    spans = []
+    c = 2
+    while c <= 1 + NPER:
+        end = spans_at.get((r, c), c)
+        t = clean(kind, ws_plan.cell(r, c).value)
+        if t:
+            spans.append((c - 2, end - 2, t))
+        c = end + 1
+    return spans
+
+
 def handout_rows(ws_plan, subjects, first, block, col_ky):
-    """管理表（openpyxl）→ [(科目, 種別, [(開始, 終了, 文言)])]"""
+    """管理表（openpyxl）→ [(科目, 種別, 行見出し, [(開始, 終了, 文言)])]"""
     spans_at = {}
     for m in ws_plan.merged_cells.ranges:
         spans_at[(m.min_row, m.min_col)] = m.max_col
     rows = []
     for s, subj in enumerate(D.SUBJECT_NAMES):
         ko, ky = subjects[subj]
+        if not (ko or ky):
+            continue
         r0 = first + s * block
-        if ko == "○":
+        blk = []
+        if subj == EN_SUBJ:
+            if ko == "○":
+                sp = _spans(ws_plan, r0, "講座", spans_at)
+                if sp:
+                    blk.append(("講座", "", sp))
+            purp = {name: [] for name, _ in EN_PURPOSES}
+            for off, kind in ((2, "塾"), (4, "家")):
+                for a, b, t in _spans(ws_plan, r0 + off, kind, spans_at):
+                    for k, txt in split_purposes(t).items():
+                        purp[k].append((a, b, txt))
+            for name, _ in EN_PURPOSES:
+                if purp[name]:
+                    blk.append(("目的", name, _merge_same(purp[name])))
+            if not any(k == "目的" for k, _, _ in blk):
+                blk.append(("家", "", []))
+        else:
             for off, kind in ((0, "講座"), (1, "回"), (2, "塾"), (4, "家")):
-                spans = []
-                c = 2
-                while c <= 1 + NPER:
-                    end = spans_at.get((r0 + off, c), c)
-                    t = clean(kind, ws_plan.cell(r0 + off, c).value)
-                    if t:
-                        spans.append((c - 2, end - 2, t))
-                    c = end + 1
-                if spans:
-                    rows.append((subj, kind, spans))
+                if ko != "○" and kind != "家":
+                    continue
+                sp = _spans(ws_plan, r0 + off, kind, spans_at)
+                if sp or kind == "家":
+                    blk.append((kind, "", sp))
         if ky == "○":
             for k in range(block):
                 name = ws_plan.cell(r0 + k, col_ky).value
@@ -90,8 +171,27 @@ def handout_rows(ws_plan, subjects, first, block, col_ky):
                 seq = [clean("回", ws_plan.cell(r0 + k, col_ky + i).value) for i in range(1, 5)]
                 seq = [x for x in seq if x]
                 text = str(name) + ("：" + " → ".join(seq) if seq else "")
-                rows.append((subj, "共テ", [(KY_START, KY_END, text)]))
+                blk.append(("共テ", "", [(KY_START, KY_END, text)]))
+        n = 0
+        for kind, label, sp in blk:
+            if kind in NUMBERED:
+                n += 1
+                label = KIND_LABEL[kind] + circled(n)
+            elif not label:
+                label = KIND_LABEL[kind]
+            rows.append((subj, kind, label, sp))
     return rows
+
+
+def _merge_same(spans):
+    """期間が重なる文言（英語の目的別の段で、塾と家の帯が重なったとき）は1本の帯にして「＋」でつなぐ"""
+    out = []
+    for a, b, t in sorted(spans):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(b, out[-1][1]), out[-1][2] + "＋" + t)
+        else:
+            out.append((a, b, t))
+    return out
 
 
 def summary_text(j, checks):
@@ -199,16 +299,16 @@ def write_rows(ws, rows, summary, colors):
         block = [x for x in rows if x[0] == subj]
         color = colors[subj]
         r_start = r
-        for _, kind, spans in block:
+        for _, kind, label, spans in block:
             ws.row_dimensions[r].height = ROW_H[kind]
-            lab = ws.cell(r, 2, KIND_LABEL[kind])
+            lab = ws.cell(r, 2, label)
             lab.font = _font(8, True, color)
             lab.fill = _fill(tint(color, 0.88))
-            lab.alignment = Alignment(horizontal="center", vertical="center")
+            lab.alignment = Alignment(horizontal="center", vertical="center", shrink_to_fit=True)
             for c in range(2, LASTC + 1):
                 ws.cell(r, c).border = Border(left=thin, right=thin, top=thin, bottom=thin)
                 if c >= C0:
-                    ws.cell(r, c).fill = _fill(EMPTY)
+                    ws.cell(r, c).fill = _fill("FFFFFF" if not spans else EMPTY)   # 空の家庭学習欄は白（手書き用）
             for a, b, text in spans:
                 c1, c2 = C0 + a, C0 + b
                 if c2 > c1:
@@ -261,6 +361,8 @@ def style_span(cell, kind, color):
         cell.font, cell.fill = _font(8.5, True, INK), _fill(tint(color, 0.7))
     elif kind == "家":
         cell.font, cell.fill = _font(8.5, True, INK), _fill("FCEBD6")
+    elif kind == "目的":
+        cell.font, cell.fill = _font(8.5, True, INK), _fill(tint(color, 0.7))
     else:
         cell.font, cell.fill = _font(8.5, True, NAVY), _fill(tint(color, 0.8))
     cell.alignment = Alignment(horizontal="center", vertical="center", shrink_to_fit=True)

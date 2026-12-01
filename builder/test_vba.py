@@ -181,8 +181,13 @@ def main(path):
                 print("    ", e)
         # ダブルクリックの代わりに、☑ を付けて進捗の数式を確認
         plan.getCellRangeByName("C9").String = "☑" + plan.getCellRangeByName("C9").String
+        for addr in ("B11", "C11", "B13"):
+            if plan.getCellRangeByName(addr).String == "☐":
+                plan.getCellRangeByName(addr).String = "☑"
         doc.calculateAll()
-        print("進捗 S8 =", repr(plan.getCellRangeByName("S8").String), " 成績表 C22 =", off.cell(doc, "成績表", "C22"))
+        print("進捗 S8 =", repr(plan.getCellRangeByName("S8").String),
+              " 成績表 ②英語 =", [off.cell(doc, "成績表", a) for a in ("C22", "E22", "G22", "I22", "K22")],
+              " ①テキスト =", off.cell(doc, "成績表", "D16"))
         off.run(doc, "modReport.PrepareReport")
         print("HasChecks →", off.run(doc, "modCurriculum.HasChecks"))
         out = os.path.join(os.path.dirname(os.path.abspath(path)), "_lo_after_test.pdf")

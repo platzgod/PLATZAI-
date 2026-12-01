@@ -1,16 +1,15 @@
 """学習達成度レポート（成績表・A4縦1枚）。
 
-  ① 志望校までの達成度 … ドーナツ4つ（総合・講座の受講・模試・家庭学習）＋大きな％
-  ② 講座の受講状況     … 科目別：受講回・受講率バー・予定どおり/遅れ
-  ③ 模試の偏差値の推移 … 折れ線（総合・英語・数学・国語）＋ 目標・最新・目標との差
-  ④ 家庭学習推奨教材   … 周回（現在／目標）・進捗率バー
+  ① 志望校までの達成度 … ドーナツ4つ（総合・テキスト・確認テスト・家庭学習時間）＋大きな％
+  ② テキストの進捗     … 科目別：塾の教材・家庭学習・共通テストの毎月チェック（☑/全）・進捗率バー・予定どおり/遅れ
+  ③ 確認テストの結果   … 単元別の得点率（棒・0〜100%）＋ 教科別の平均・最新・回数
+  ④ 家庭学習教材の到達度 … 教材ごとの到達度（大きな横棒）・周回（現在／目標、生徒にヒアリング）
 
 グラフ・集計の元データは印刷範囲の外（N列〜）に数式で置く。マクロなしでも更新される。
 VBA の PrepareReport は ② と ④ の使っていない行を隠す（行番号は下の定数と合わせる）。
 """
-from openpyxl.chart import DoughnutChart, LineChart, Reference, Series
+from openpyxl.chart import BarChart, DoughnutChart, Reference, Series
 from openpyxl.chart.layout import Layout, ManualLayout
-from openpyxl.chart.marker import Marker
 from openpyxl.chart.series import DataPoint
 from openpyxl.chart.shapes import GraphicalProperties
 from openpyxl.chart.text import RichText
@@ -42,7 +41,15 @@ SUBJ_FIRST = 22            # ② 科目の先頭行（12科目）
 MAT_FIRST_ROW = 54         # ④ 教材の先頭行（10行）
 MAT_N = 10
 HC = 14                    # 補助データの先頭列（N）
+SHOW_COL = HC + 7          # ② 科目を表示するか（U列：1/0。PrepareReport が使う）
+TEST_HELP = 36             # ③ 確認テストの補助データの先頭行（N〜P列）
 LASTROW = 65
+# 模試・自学シートの入力欄（build.py の build_mock と合わせる）
+TEST_FIRST, TEST_N = 33, 15    # 確認テスト：A=単元, B=科目, C=実施日, D=得点, E=満点, F=得点率
+TIME_HEAD = TEST_FIRST + TEST_N + 1  # 49：④ 家庭学習時間の見出し
+TIME_GOAL, TIME_ACT = f"B{TIME_HEAD + 1}", f"B{TIME_HEAD + 2}"   # 家庭学習時間（1週間）：目標・実績
+TIME_ROW_LAST = TIME_HEAD + 2
+GROUPS = ["英語", "数学", "国語", "地歴公民", "理科"]
 
 
 def _font(sz, b=False, color=INK):
@@ -98,7 +105,7 @@ def build(ws):
     for i in range(1, 13):
         ws.column_dimensions[chr(64 + i)].width = 7.8
     ws.column_dimensions["M"].width = 3
-    for i in range(HC, HC + 6):
+    for i in range(HC, SHOW_COL + 1):
         ws.column_dimensions[chr(64 + i)].width = 10
     thin = Side(style="thin", color=LINE)
     navy_med = Side(style="medium", color=NAVY)
@@ -135,37 +142,64 @@ def build(ws):
 
     # ------------------------------------------------------------ 補助データ（N列〜・印刷範囲外）
     ws.cell(3, HC, "集計・グラフ用（自動計算・編集不要）").font = _font(8, True, GRAY)
-    # ② の科目別（N=済, O=全, P=遅れ）
-    for col, t in zip(range(HC, HC + 3), ("済", "全", "遅れ")):
+    # ② の科目別（N,O=塾の教材 済/全, P,Q=家庭学習 済/全, R,S=共通テスト 済/全, T=遅れ, U=表示）
+    for col, t in zip(range(HC, SHOW_COL + 1), ("塾済", "塾全", "家済", "家全", "共済", "共全", "遅れ", "表示")):
         ws.cell(SUBJ_FIRST - 1, col, t).font = _font(8, True, GRAY)
     end = chr(64 + 1 + D.NPER)
     for i in range(len(D.SUBJECT_NAMES)):
         r = SUBJ_FIRST + i
-        k = 8 + i * 6 + 1
-        rng = f"{PLAN}!$B${k}:${end}${k}"
-        on = f'(設定!$B${13 + i}="○")'
-        ws.cell(r, HC, f'=((COUNTIF({rng},"☑*")+COUNTIF({rng},"☑*・*")))*{on}')
-        ws.cell(r, HC + 1, f'=((COUNTIF({rng},"?*")-COUNTIF({rng},"※")+COUNTIF({rng},"*・*")))*{on}')
-        ws.cell(r, HC + 2, f'=(SUMPRODUCT((LEFT({rng},1)<>"☑")*({rng}<>"")*({rng}<>"※")*(期間終了日<基準日)'
-                           f'*(1+ISNUMBER(FIND("・",{rng})))))*{on}')
+        r0 = 8 + i * 6
+        ko, ky = f'(設定!$B${13 + i}="○")', f'(設定!$C${13 + i}="○")'
+        show = f"(({ko}+{ky})>0)"
+        juku, ie = f"{PLAN}!$B${r0 + 3}:${end}${r0 + 3}", f"{PLAN}!$B${r0 + 5}:${end}${r0 + 5}"
+        kyr = f"{PLAN}!$W${r0}:$Z${r0 + 5}"
+        ws.cell(r, HC, f'=COUNTIF({juku},"☑")*{ko}')
+        ws.cell(r, HC + 1, f'=(COUNTIF({juku},"☑")+COUNTIF({juku},"☐"))*{ko}')
+        ws.cell(r, HC + 2, f'=COUNTIF({ie},"☑")*{show}')
+        ws.cell(r, HC + 3, f'=(COUNTIF({ie},"☑")+COUNTIF({ie},"☐"))*{show}')
+        ws.cell(r, HC + 4, f'=COUNTIF({kyr},"☑*")*{ky}')
+        ws.cell(r, HC + 5, f'=COUNTIF({kyr},"?*")*{ky}')
+        ky_late = "+".join(
+            f'SUMPRODUCT((LEFT({PLAN}!${c}${r0}:${c}${r0 + 5},1)<>"☑")*({PLAN}!${c}${r0}:${c}${r0 + 5}<>""))'
+            f'*(INDEX(期間終了日,{12 + j})<基準日)' for j, c in enumerate("WXYZ"))
+        ws.cell(r, HC + 6, f'=SUMPRODUCT(({juku}="☐")*(期間終了日<基準日))*{ko}'
+                           f'+SUMPRODUCT(({ie}="☐")*(期間終了日<基準日))*{show}+({ky_late})*{ky}')
+        ws.cell(r, SHOW_COL, f"=IF({show},1,0)")
     s_lo, s_hi = SUBJ_FIRST, SUBJ_FIRST + len(D.SUBJECT_NAMES) - 1
-    N, O = chr(64 + HC), chr(64 + HC + 1)
+    col = lambda k: chr(64 + HC + k)  # noqa: E731
+    done_all = "+".join(f"SUM({col(k)}{s_lo}:{col(k)}{s_hi})" for k in (0, 2, 4))
+    total_all = "+".join(f"SUM({col(k)}{s_lo}:{col(k)}{s_hi})" for k in (1, 3, 5))
+    O = col(1)
     # ① 達成度：Q=元の値, O=グラフ用(0〜1), P=残り
     gauges = [
-        ("総合達成度", f"=IFERROR(AVERAGE({chr(64 + HC + 3)}10:{chr(64 + HC + 3)}12),\"\")"),
-        ("講座の受講", f'=IF(SUM({O}{s_lo}:{O}{s_hi})=0,"",SUM({N}{s_lo}:{N}{s_hi})/SUM({O}{s_lo}:{O}{s_hi}))'),
-        ("模試（偏差値）", f"={MOCK}!J5"),
-        ("家庭学習教材", f"={MOCK}!J7"),
+        ("総合達成度", f"=IFERROR(AVERAGE({col(3)}10:{col(3)}12),\"\")"),
+        ("テキスト", f'=IF(({total_all})=0,"",({done_all})/({total_all}))'),
+        ("確認テスト", f"={MOCK}!J9"),
+        ("家庭学習時間", f"={MOCK}!J11"),
     ]
-    Q = chr(64 + HC + 3)
+    Q = col(3)
     for i, (lab, f) in enumerate(gauges):
         r = 9 + i
         ws.cell(r, HC, lab)
         ws.cell(r, HC + 3, f)
         ws.cell(r, HC + 1, f"=IF(ISNUMBER({Q}{r}),MAX(0,MIN(1,{Q}{r})),0)")
         ws.cell(r, HC + 2, f"=1-{O}{r}")
-    for r in range(3, s_hi + 1):
-        for c in range(HC, HC + 4):
+    # ③ 確認テスト（N=単元のラベル, O=得点率, P=教科）
+    for col_i, t in zip(range(HC, HC + 3), ("単元", "得点率", "教科")):
+        ws.cell(TEST_HELP - 1, col_i, t).font = _font(8, True, GRAY)
+    for i in range(TEST_N):
+        r, m = TEST_HELP + i, TEST_FIRST + i
+        ws.cell(r, HC, f'=IF(AND({MOCK}!A{m}="",{MOCK}!B{m}=""),"",TRIM({MOCK}!B{m}&" "&{MOCK}!A{m}))')
+        ws.cell(r, HC + 1, f'=IF(ISNUMBER({MOCK}!F{m}),{MOCK}!F{m},NA())')
+        expr = '""'
+        for g in reversed(GROUPS):
+            subs = [k for k, v in D.SUBJECT_GROUP.items() if v == g]
+            cond = "OR(" + ",".join(f'{MOCK}!B{m}="{x}"' for x in subs) + ")"
+            expr = f'IF({cond},"{g}",{expr})'
+        ws.cell(r, HC + 2, "=" + expr)
+        ws.cell(r, HC + 1).number_format = "0%"
+    for r in list(range(3, s_hi + 1)) + list(range(TEST_HELP - 1, TEST_HELP + TEST_N)):
+        for c in range(HC, SHOW_COL + 1):
             ws.cell(r, c).font = _font(8, False, GRAY)
 
     # ------------------------------------------------------------ ① 達成度
@@ -190,52 +224,53 @@ def build(ws):
         ws.row_dimensions[r].height = 15
     ws.row_dimensions[16].height = 28
     ws.row_dimensions[17].height = 16
-    _merge(ws, "A18:L18", "※ 総合達成度＝講座の受講・模試・家庭学習教材の平均（未入力の項目は除く）。"
-                          "模試は偏差値40を0%、志望校の目標偏差値を100%として計算。",
-           _font(7.5, False, GRAY), align=Alignment(horizontal="left", vertical="center"))
+    _merge(ws, "A18:L18", "※ 総合達成度＝テキスト・確認テスト・家庭学習時間の平均（未入力の項目は除く）。"
+                          "テキスト＝管理表の毎月チェック（☑）の割合、確認テスト＝得点率の平均、家庭学習時間＝1週間の実績÷目標。",
+           _font(7.5, False, GRAY), align=Alignment(horizontal="left", vertical="center", shrink_to_fit=True))
     ws.row_dimensions[19].height = 14
 
-    # ------------------------------------------------------------ ② 講座の受講状況
-    _section(ws, 20, "② 講座の受講状況（個別試験対策の映像講座）")
-    for rng, t in (("A21:B21", "科目"), ("C21:D21", "受講回"), ("E21:I21", "受講率"), ("J21:L21", "予定との比較")):
+    # ------------------------------------------------------------ ② テキストの進捗
+    _section(ws, 20, "② テキストの進捗（塾の教材・家庭学習・共通テストの毎月チェック）")
+    for rng, t in (("A21:B21", "科目"), ("C21:D21", "塾の教材"), ("E21:F21", "家庭学習"), ("G21:H21", "共通テスト"),
+                   ("I21:J21", "進捗率"), ("K21:L21", "予定との比較")):
         _merge(ws, rng, t, _font(9, True, NAVY), _fill(PALE))
     ws.row_dimensions[21].height = 18
     colors = dict(D.SUBJECTS)
     for i, subj in enumerate(D.SUBJECT_NAMES):
         r = SUBJ_FIRST + i
-        n, o, p = (f"{chr(64 + HC + j)}{r}" for j in range(3))
+        h = [f"{col(k)}{r}" for k in range(7)]
+        done, total = f"({h[0]}+{h[2]}+{h[4]})", f"({h[1]}+{h[3]}+{h[5]})"
         _merge(ws, f"A{r}:B{r}", subj, _font(10, True, "FFFFFF"), _fill(colors[subj]))
-        _merge(ws, f"C{r}:D{r}", f'=IF({o}=0,"",{n}&" / "&{o}&" 回")', _font(10, False, INK))
-        _merge(ws, f"E{r}:I{r}", f'=IF({o}=0,"",{n}/{o})', _font(9.5, True, INK),
-               align=Alignment(horizontal="left", vertical="center", indent=1))
-        ws[f"E{r}"].number_format = "0%"
-        _merge(ws, f"J{r}:L{r}", f'=IF({o}=0,"",IF({p}=0,"予定どおり","遅れ "&{p}&" 回"))', _font(10, True, INK))
-        for c in range(1, 13):
-            ws.cell(r, c).border = Border(bottom=thin)
+        for rng, dn, tt in ((f"C{r}:D{r}", h[0], h[1]), (f"E{r}:F{r}", h[2], h[3]), (f"G{r}:H{r}", h[4], h[5])):
+            _merge(ws, rng, f'=IF({tt}=0,"—",{dn}&" / "&{tt})', _font(10, False, INK))
+        c = _merge(ws, f"I{r}:J{r}", f'=IF({total}=0,"",{done}/{total})', _font(9.5, True, INK),
+                   align=Alignment(horizontal="left", vertical="center", indent=1))
+        c.number_format = "0%"
+        _merge(ws, f"K{r}:L{r}", f'=IF({total}=0,"",IF({h[6]}=0,"予定どおり","遅れ "&{h[6]}))', _font(10, True, INK))
+        for cc in range(1, 13):
+            ws.cell(r, cc).border = Border(bottom=thin)
         ws.row_dimensions[r].height = 20
-    ws.conditional_formatting.add(f"E{s_lo}:E{s_hi}", DataBarRule(start_type="num", start_value=0, end_type="num",
+    ws.conditional_formatting.add(f"I{s_lo}:I{s_hi}", DataBarRule(start_type="num", start_value=0, end_type="num",
                                                                    end_value=1, color="78A0DC"))
-    ws.conditional_formatting.add(f"J{s_lo}:J{s_hi}", FormulaRule(formula=[f'LEFT($J{s_lo},2)="遅れ"'],
+    ws.conditional_formatting.add(f"K{s_lo}:K{s_hi}", FormulaRule(formula=[f'LEFT($K{s_lo},2)="遅れ"'],
                                                                    font=Font(color="C81E1E", b=True), stopIfTrue=True))
-    ws.conditional_formatting.add(f"J{s_lo}:J{s_hi}", FormulaRule(formula=[f'$J{s_lo}="予定どおり"'],
+    ws.conditional_formatting.add(f"K{s_lo}:K{s_hi}", FormulaRule(formula=[f'$K{s_lo}="予定どおり"'],
                                                                    font=Font(color="1E8A4A", b=True)))
     ws.row_dimensions[s_hi + 1].height = 14          # 34
 
-    # ------------------------------------------------------------ ③ 模試
-    _section(ws, 35, "③ 模試の偏差値の推移")
-    mock = ws.parent[MOCK]
-    lc = LineChart()
-    for col, colr, title in (("H", BLUE, "総合"), ("C", ORANGE, "英語"), ("D", AQUA, "数学"), ("E", YELLOW, "国語")):
-        ci = ord(col) - 64
-        s = Series(Reference(mock, min_col=ci, min_row=6, max_row=13), title=title)
-        s.graphicalProperties = GraphicalProperties(ln=LineProperties(solidFill=colr, w=28575 if col == "H" else 19050))
-        s.marker = Marker(symbol="circle", size=7)
-        s.marker.graphicalProperties = GraphicalProperties(solidFill=colr, ln=LineProperties(solidFill="FFFFFF", w=9525))
-        s.smooth = False
-        lc.series.append(s)
-    lc.set_categories(Reference(mock, min_col=1, min_row=6, max_row=13))
-    lc.display_blanks = "gap"
-    for ax, grid in ((lc.x_axis, False), (lc.y_axis, True)):
+    # ------------------------------------------------------------ ③ 確認テスト
+    _section(ws, 35, "③ 確認テストの結果（単元別の得点率）")
+    bc = BarChart()
+    bc.type = "col"
+    bc.gapWidth = 60
+    s = Series(Reference(ws, min_col=HC + 1, min_row=TEST_HELP, max_row=TEST_HELP + TEST_N - 1), title="得点率")
+    s.graphicalProperties = GraphicalProperties(solidFill=BLUE2, ln=LineProperties(noFill=True))
+    bc.series.append(s)
+    bc.set_categories(Reference(ws, min_col=HC, min_row=TEST_HELP, max_row=TEST_HELP + TEST_N - 1))
+    bc.y_axis.scaling.min, bc.y_axis.scaling.max = 0, 1
+    bc.y_axis.majorUnit = 0.2
+    bc.y_axis.numFmt = "0%"
+    for ax, grid in ((bc.x_axis, False), (bc.y_axis, True)):
         ax.delete = False
         ax.txPr = _txt(750, GRAY, flat=not grid)
         ax.graphicalProperties = GraphicalProperties(ln=LineProperties(solidFill="C9CED8", w=6350))
@@ -243,16 +278,13 @@ def build(ws):
             ax.majorGridlines.spPr = GraphicalProperties(ln=LineProperties(solidFill=GRID, w=6350))
         else:
             ax.majorGridlines = None
-    lc.y_axis.numFmt = "0"
-    lc.legend.position = "t"
-    lc.legend.txPr = _txt(850, INK)
-    _place(ws, lc, 0, 35, 12, 46)
+    bc.legend = None
+    _place(ws, bc, 0, 35, 12, 46)
     for r in range(36, 47):
         ws.row_dimensions[r].height = 17
-    # 目標・最新・差
+    # 教科別：平均・最新・回数
     heads = [("A47:C47", ""), ("D47:E47", "英語"), ("F47:G47", "数学"), ("H47:I47", "国語"), ("J47", "地歴公民"),
-             ("K47", "理科"), ("L47", "総合")]
-    mcols = ["C", "D", "E", "F", "G", "H"]
+             ("K47", "理科"), ("L47", "全体")]
     for rng, t in heads:
         if ":" in rng:
             _merge(ws, rng, t, _font(9, True, NAVY), _fill(PALE))
@@ -260,49 +292,56 @@ def build(ws):
             c = ws[rng]
             c.value, c.font, c.fill = t, _font(9, True, NAVY), _fill(PALE)
             c.alignment = Alignment(horizontal="center", vertical="center")
-    rows = [(48, "志望校の目標", 5, False), (49, "最新の結果", 14, False), (50, "目標との差", 15, True)]
-    for r, lab, mrow, diff in rows:
+    hl, hh = TEST_HELP, TEST_HELP + TEST_N - 1
+    lab_r, rate_r, grp_r = (f"${col(k)}${hl}:${col(k)}${hh}" for k in range(3))
+    rows = [
+        (48, "平均の得点率", lambda g: (f'=IFERROR(AVERAGEIFS({rate_r},{grp_r},"{g}"),"—")' if g
+                                       else f'=IFERROR(AVERAGEIF({rate_r},">=0"),"—")'), "0%"),
+        (49, "最新の得点率", lambda g: (f'=IFERROR(LOOKUP(2,1/(({grp_r}="{g}")*ISNUMBER({rate_r})),{rate_r}),"—")' if g
+                                       else f'=IFERROR(LOOKUP(2,1/ISNUMBER({rate_r}),{rate_r}),"—")'), "0%"),
+        (50, "実施回数", lambda g: (f'=COUNTIFS({grp_r},"{g}",{rate_r},">=0")&" 回"' if g
+                                    else f'=COUNTIF({rate_r},">=0")&" 回"'), "@"),
+    ]
+    for r, lab, fml, fmt in rows:
         _merge(ws, f"A{r}:C{r}", lab, _font(9.5, True, NAVY))
-        for (rng47, _), mc in zip(heads[1:], mcols):
+        for (rng47, _), g in zip(heads[1:], GROUPS + [None]):
             rng = rng47.replace("47", str(r))
-            f = f'=IF({MOCK}!{mc}{mrow}="","—",{MOCK}!{mc}{mrow})'
             if ":" in rng:
-                c = _merge(ws, rng, f, _font(10.5, True, INK))
+                c = _merge(ws, rng, fml(g), _font(10.5, True, INK))
             else:
                 c = ws[rng]
-                c.value, c.font = f, _font(10.5, True, INK)
+                c.value, c.font = fml(g), _font(10.5, True, INK)
                 c.alignment = Alignment(horizontal="center", vertical="center")
-            c.number_format = '+0.0;-0.0;0.0' if diff else "0.0"
-        for c in range(1, 13):
-            ws.cell(r, c).border = Border(bottom=thin)
+            if fmt != "@":
+                c.number_format = fmt
+        for cc in range(1, 13):
+            ws.cell(r, cc).border = Border(bottom=thin)
         ws.row_dimensions[r].height = 19
-    for c in range(1, 13):
-        ws.cell(47, c).border = Border(bottom=thin)
+    for cc in range(1, 13):
+        ws.cell(47, cc).border = Border(bottom=thin)
     ws.row_dimensions[47].height = 18
-    ws.conditional_formatting.add("D50:L50", FormulaRule(formula=['AND(ISNUMBER(D50),D50<0)'], font=Font(color="C81E1E")))
-    ws.conditional_formatting.add("D50:L50", FormulaRule(formula=['AND(ISNUMBER(D50),D50>=0)'], font=Font(color="1E8A4A")))
     ws.row_dimensions[51].height = 14
 
-    # ------------------------------------------------------------ ④ 家庭学習推奨教材
-    _section(ws, 52, "④ 家庭学習推奨教材")
-    for rng, t in (("A53:B53", "科目"), ("C53:H53", "教材名"), ("I53:J53", "周回（現在／目標）"), ("K53:L53", "進捗率")):
+    # ------------------------------------------------------------ ④ 家庭学習教材の到達度
+    _section(ws, 52, "④ 家庭学習教材の到達度（周回は生徒にヒアリング）")
+    for rng, t in (("A53:B53", "科目"), ("C53:F53", "教材名"), ("G53:J53", "到達度"), ("K53:L53", "周回（現在／目標）")):
         _merge(ws, rng, t, _font(9, True, NAVY), _fill(PALE))
     ws.row_dimensions[53].height = 18
     for i in range(MAT_N):
         r, m = MAT_FIRST_ROW + i, 20 + i
-        _merge(ws, f"A{r}:B{r}", f'=IF({MOCK}!A{m}="","",{MOCK}!B{m})', _font(9.5, True, GRAY))
-        _merge(ws, f"C{r}:H{r}", f'=IF({MOCK}!A{m}="","",{MOCK}!A{m})', _font(10, False, INK),
-               align=Alignment(horizontal="left", vertical="center", indent=1, shrink_to_fit=True))
-        _merge(ws, f"I{r}:J{r}", f'=IF({MOCK}!A{m}="","",IF({MOCK}!D{m}="","-",{MOCK}!D{m})&" / "'
-                                 f'&IF({MOCK}!C{m}="","-",{MOCK}!C{m})&" 周")', _font(10, False, INK))
-        c = _merge(ws, f"K{r}:L{r}", f"={MOCK}!E{m}", _font(9.5, True, INK),
+        _merge(ws, f"A{r}:B{r}", f'=IF({MOCK}!A{m}="","",{MOCK}!B{m})', _font(10, True, GRAY))
+        _merge(ws, f"C{r}:F{r}", f'=IF({MOCK}!A{m}="","",{MOCK}!A{m})', _font(10, True, INK),
+               align=Alignment(horizontal="left", vertical="center", indent=1, shrink_to_fit=True, wrap_text=False))
+        c = _merge(ws, f"G{r}:J{r}", f"={MOCK}!E{m}", _font(12, True, INK),
                    align=Alignment(horizontal="left", vertical="center", indent=1))
         c.number_format = "0%"
+        _merge(ws, f"K{r}:L{r}", f'=IF({MOCK}!A{m}="","",IF({MOCK}!D{m}="","-",{MOCK}!D{m})&" / "'
+                                 f'&IF({MOCK}!C{m}="","-",{MOCK}!C{m})&" 周")', _font(10.5, False, INK))
         for cc in range(1, 13):
             ws.cell(r, cc).border = Border(bottom=thin)
-        ws.row_dimensions[r].height = 19
-    ws.conditional_formatting.add(f"K{MAT_FIRST_ROW}:K{MAT_FIRST_ROW + MAT_N - 1}",
-                                  DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="78A0DC"))
+        ws.row_dimensions[r].height = 27
+    ws.conditional_formatting.add(f"G{MAT_FIRST_ROW}:G{MAT_FIRST_ROW + MAT_N - 1}",
+                                  DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="2A78D6"))
     ws.row_dimensions[64].height = 14
     _merge(ws, f"A{LASTROW}:L{LASTROW}",
            "高校・大学受験専門 個人指導塾PLATZ ／ 〒373-0817 群馬県太田市飯塚町1417-1 ／ TEL 0276-55-4230 ／ 定休日：日・水",

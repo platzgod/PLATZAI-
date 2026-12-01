@@ -11,10 +11,10 @@ Public Sub ApplySubjects()
         show = (st.Cells(SET_FIRST + s, 2).Value = "○") Or (st.Cells(SET_FIRST + s, 3).Value = "○")
         r = FIRST_ROW + s * BLOCK
         ws.Rows(r & ":" & (r + BLOCK - 1)).Hidden = Not show
-        ' 共通テストだけで使う科目は、共通テスト講座が入っている行（最低2行）だけ残す
+        ' 共通テストだけで使う科目は、共通テスト講座が入っている行（最低2行）と家庭学習の2行だけ残す
         If show And st.Cells(SET_FIRST + s, 2).Value <> "○" Then
             For k = 2 To BLOCK - 1
-                If CStr(ws.Cells(r + k, COL_KYOTE).Value) = "" Then ws.Rows(r + k).Hidden = True
+                If k <> 4 And k <> 5 And CStr(ws.Cells(r + k, COL_KYOTE).Value) = "" Then ws.Rows(r + k).Hidden = True
             Next k
         End If
     Next s
@@ -55,8 +55,8 @@ Public Sub PrepareReport()
     Application.Calculate
     Set ws = ThisWorkbook.Worksheets("成績表")
     Application.ScreenUpdating = False
-    For r = 22 To 33                                   ' ② 講座：回が1つもない科目は隠す（O列＝全回数）
-        ws.Rows(r).Hidden = (Val(CStr(ws.Cells(r, "O").Value)) = 0)
+    For r = 22 To 33                                   ' ② テキストの進捗：表示しない科目は隠す（U列＝1なら表示）
+        ws.Rows(r).Hidden = (Val(CStr(ws.Cells(r, "U").Value)) = 0)
     Next r
     For r = 54 To 63                                   ' ④ 家庭学習教材：教材名が空の行は隠す
         ws.Rows(r).Hidden = (CStr(ws.Cells(r, "C").Value) = "")
