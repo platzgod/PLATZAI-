@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>塾請求システム 操作マニュアル</title>
+<style>
+  @page { size: A4; margin: 13mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "IPAPGothic", "IPAGothic", sans-serif; color: #1f2933; font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 19pt; margin: 0 0 2mm; color: #1d4e89; }
+  .sub { color: #52606d; margin-bottom: 5mm; font-size: 10pt; }
+  h2 { font-size: 13.5pt; color: #fff; background: #1d4e89; padding: 1.5mm 4mm; border-radius: 2mm; margin: 5mm 0 3mm; }
+  .tabs { display: flex; gap: 4mm; margin-bottom: 2mm; }
+  .tab { flex: 1; border: 1px solid #cbd2d9; border-radius: 2mm; padding: 2.5mm 3mm; font-size: 9.5pt; }
+  .tab b { display: inline-block; padding: 0 2mm; border-radius: 1mm; margin-right: 1.5mm; }
+  .white b { background: #fff; border: 1px solid #9aa5b1; }
+  .gray b { background: #9aa5b1; color: #fff; }
+  .step { display: flex; align-items: stretch; border: 1px solid #cbd2d9; border-radius: 2.5mm; margin-bottom: 2.6mm; overflow: hidden; break-inside: avoid; }
+  .num { width: 15mm; background: #e8eef7; color: #1d4e89; font-size: 20pt; font-weight: bold; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .body { padding: 2.2mm 4mm; flex: 1; }
+  .menu { font-weight: bold; font-size: 11.5pt; }
+  .menu span { font-weight: normal; color: #52606d; font-size: 9.5pt; margin-left: 2mm; }
+  .do { margin-top: .5mm; }
+  .look { margin-top: 1mm; font-size: 9.5pt; background: #fff8e1; border-left: 3px solid #f0b429; padding: 1mm 2.5mm; }
+  .side { border: 1px dashed #9aa5b1; border-radius: 2.5mm; padding: 2mm 4mm; margin: 0 0 2.6mm 19mm; font-size: 10pt; background: #f8fafc; }
+  .chip { display: inline-block; padding: 0 1.8mm; border-radius: 1mm; font-size: 9pt; margin: 0 .5mm; }
+  .g { background: #d9ead3; } .y { background: #fff2cc; } .r { background: #f4cccc; }
+  .note { font-size: 9.5pt; color: #52606d; margin-top: 2mm; }
+  .page2 { break-before: page; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; line-height: 1.42; }
+  th { background: #e8eef7; color: #1d4e89; text-align: left; padding: 1.3mm 2.5mm; border: 1px solid #cbd2d9; }
+  td { padding: 1.3mm 2.5mm; border: 1px solid #cbd2d9; vertical-align: top; }
+  td.case { font-weight: bold; width: 27%; }
+  td.sheet { width: 15%; white-space: nowrap; color: #1d4e89; font-weight: bold; }
+  .ex { color: #52606d; font-size: 9pt; }
+  .grade { font-size: 9pt; color: #52606d; }
+  .trouble td:first-child { width: 38%; font-weight: bold; }
+  .foot { margin-top: 3mm; font-size: 9pt; color: #52606d; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>塾請求システム 操作マニュアル</h1>
+<div class="sub">Googleスプレッドシート上部のメニュー <b>「🏫 塾請求」</b> から、上から順にボタンを押すだけです。</div>
+
+<div class="tabs">
+  <div class="tab white"><b>白いタブ</b>人が入力するシート</div>
+  <div class="tab gray"><b>灰色のタブ</b>自動で作られるシート（手で直さない）</div>
+</div>
+
+<h2>毎月の流れ</h2>
+
+<div class="step"><div class="num">①</div><div class="body">
+  <div class="menu">請求を作成</div>
+  <div class="do">ボタンを押すと、全員分の請求が自動でできます。</div>
+  <div class="look">見るのは「請求チェック」の色の付いた行だけ：
+    <span class="chip g">緑＝新規</span><span class="chip y">黄＝前月から変更</span><span class="chip r">赤＝今月は請求なし</span></div>
+</div></div>
+
+<div class="step"><div class="num">②</div><div class="body">
+  <div class="menu">請求を確定してNSSデータを出力</div>
+  <div class="do">Googleドライブに保存されたCSVファイルを、NSSへ送ります。</div>
+  <div class="look">見るのは件数と合計金額</div>
+</div></div>
+
+<div class="step"><div class="num">③</div><div class="body">
+  <div class="menu">NSS結果を取り込む</div>
+  <div class="do">NSSから届いた振替結果を「NSS結果貼付」シートの<b>A1セル</b>に貼り付けてから押します。</div>
+  <div class="look">見るのは振替不能の件数</div>
+</div></div>
+
+<div class="side">💴 <b>現金・振込で受け取ったら</b>：「入金」シートに1行、またはスマホの入金フォームから送信。<br>
+　 科目を<b>空欄</b>にすると「その月の請求全額」として扱います。</div>
+
+<div class="step"><div class="num">④</div><div class="body">
+  <div class="menu">入金照合を更新</div>
+  <div class="do">請求と入金を生徒ごとに自動で突き合わせます。</div>
+  <div class="look">見るのは「入金照合」の<span class="chip r">赤い行＝未入金</span> → 保護者に連絡</div>
+</div></div>
+
+<div class="step"><div class="num">⑤</div><div class="body">
+  <div class="menu">月次締め <span>（月末）</span></div>
+  <div class="do">会計明細（旧「作成項目」）・月次集計・生徒数推移が自動でできます。</div>
+</div></div>
+
+<div class="step"><div class="num">→</div><div class="body">
+  <div class="menu">対象月を翌月へ進める</div>
+  <div class="do">これで1か月分が終わりです。</div>
+</div></div>
+
+<div class="note">※ 入力ミス（いない生徒、数字でない金額など）があると①で止まります。「入力チェック」シートの赤い行を直して、もう一度押してください。</div>
+
+<!-- ───────── 2ページ目 ───────── -->
+<div class="page2">
+<h2>何かが変わったとき（触るのはこの表だけ）</h2>
+<table>
+  <tr><th>こんなとき</th><th>シート</th><th>入れること</th></tr>
+  <tr><td class="case" rowspan="2">入塾した</td><td class="sheet">生徒マスタ</td>
+    <td>氏名・支払方法・NSS番号・基準年度・基準学年NO・入塾日（生徒IDは自動）<br>
+      <span class="grade">基準学年NO：小1〜小6＝1〜6　中1〜中3＝11〜13　高1〜高3＝21〜23（毎年4月に自動で進級）</span></td></tr>
+  <tr><td class="sheet">契約</td>
+    <td>授業料と施設維持費の行を追加 <span class="ex">（施設維持費は料金コードP001を選ぶと金額が自動で入る）</span></td></tr>
+  <tr><td class="case">退塾した</td><td class="sheet">生徒マスタ</td>
+    <td>退塾日に「最後に在籍する月の日付」<span class="ex">例：6月末で退塾 → 2025/06/30</span></td></tr>
+  <tr><td class="case">休会する</td><td class="sheet">生徒マスタ</td>
+    <td>休塾開始月・休塾終了月 <span class="ex">例：2025-07 と 2025-08（この間は請求しない）</span></td></tr>
+  <tr><td class="case">コース・コマ数が変わる</td><td class="sheet">契約</td>
+    <td>①今の行の終了月に変更前の月（例：2025-08）<br>②新しい金額の行を追加し、開始月に変更月（例：2025-09）<br>
+      <span class="ex">前もって入れておいてOK。その月から自動で切り替わる</span></td></tr>
+  <tr><td class="case">割引・特待・兄弟割</td><td class="sheet">割引</td>
+    <td>対象（授業料／講習／英検 など）・方法（率%／定額／無料）・値・期間<br>
+      <span class="ex">例：講習5%引き → 対象「講習」、方法「率(%)」、値「5」。期間が終われば自動で外れる</span></td></tr>
+  <tr><td class="case">その月だけの請求<br><span class="ex">講習・テキスト・模試・英検・差額</span></td><td class="sheet">臨時請求</td>
+    <td>請求月・生徒・科目・金額・内容</td></tr>
+  <tr><td class="case">返金・相殺</td><td class="sheet">臨時請求</td>
+    <td>金額を<b>マイナス</b>で入れる <span class="ex">例：-6600</span></td></tr>
+  <tr><td class="case">NSSでなく現金で集める分</td><td class="sheet">臨時請求</td>
+    <td>「支払方法」に<b>現金</b> <span class="ex">（空欄なら生徒の支払方法どおり）</span></td></tr>
+  <tr><td class="case">授業料を一括で納める</td><td class="sheet">契約</td>
+    <td>毎月の授業料の行は作らず、科目「1019 一括納入」・請求する月「4」の行を1つ</td></tr>
+  <tr><td class="case">NSSで引き落とせなかった</td><td class="sheet">入金</td>
+    <td>現金で受け取ったら1行：入金日・請求月・生徒・科目は<b>空欄</b>・金額・現金</td></tr>
+</table>
+
+<h2>困ったとき</h2>
+<table class="trouble">
+  <tr><td>メニュー「🏫 塾請求」が出ない</td><td>ページを再読み込み（F5キー）</td></tr>
+  <tr><td>「エラーがあるため止めました」と出た</td><td>「入力チェック」シートの赤い行を直して、もう一度押す</td></tr>
+  <tr><td>間違えて①を押した／請求を直したい</td><td>入力を直して①をもう一度押せば作り直される（確定済みの月は確認が出る）</td></tr>
+  <tr><td>自動シートの表示がおかしい</td><td>メニューの「初期設定」をもう一度押す（入力したデータは消えない）</td></tr>
+  <tr><td>新しい生徒がフォームに出ない</td><td>メニューの「入金フォーム（スマホ用）を作成・更新」を押す</td></tr>
+</table>
+
+<div class="foot">日付は「2025/07/01」、年月は「2025-07」の形で入力します。選択肢のある欄は、プルダウンから選びます。</div>
+</div>
+
+</body>
+</html>
