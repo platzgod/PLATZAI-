@@ -19,3 +19,7 @@ python3 builder/test_vba.py dist/合格一貫カリキュラム_マスターテ�
 - `builder/vba/` … VBA ソース（vbaProject.bin はここから生成）
 - `builder/vbaproject.py` … VBA プロジェクト（MS-OVBA / CFB）の生成
 - `builder/package.py` … .xlsx → .xlsm への変換とボタンの追加
+
+## 塾 請求・入金管理システム
+
+- `juku-billing/` … 請求・入金管理をGoogleスプレッドシート + Apps Script でほぼ自動にする仕組み（詳しくは `juku-billing/README.md`）

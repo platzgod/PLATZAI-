@@ -1,2 +1,4 @@
 __pycache__/
 *.pyc
+juku-billing/output/
+*.xlsx.tmp
