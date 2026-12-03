@@ -86,9 +86,10 @@ function createEnv(sheetsJson, opts = {}) {
     insertSheet: (n) => { sheets[n] = new MockSheet(n, []); order.push(n); return sheets[n]; },
     getSheets: () => order.map((n) => sheets[n]),
     getSpreadsheetTimeZone: () => 'Asia/Tokyo',
+    getId: () => 'mock-spreadsheet-id',
   });
   const ui = {
-    prompt: () => ({ getSelectedButton: () => 'OK', getResponseText: () => opts.promptText || '' }),
+    prompt: () => { const t = Array.isArray(opts.promptText) ? opts.promptText.shift() : opts.promptText; return { getSelectedButton: () => 'OK', getResponseText: () => t || '' }; },
     alert: (msg, buttons) => { alerts.push(msg); return buttons ? (confirmAnswer ? 'YES' : 'NO') : 'OK'; },
     ButtonSet: { YES_NO: 'YES_NO', OK_CANCEL: 'OK_CANCEL' },
     Button: { YES: 'YES', NO: 'NO', OK: 'OK' },
@@ -99,9 +100,22 @@ function createEnv(sheetsJson, opts = {}) {
     return f.replace('yyyy', d.getFullYear()).replace('MM', p(d.getMonth() + 1)).replace('dd', p(d.getDate()))
       .replace('HH', p(d.getHours())).replace('mm', p(d.getMinutes()));
   };
+  const driveFiles = {};  // id → ファイル（getFileById 用）
+  let fileSeq = 0;
+  const iter = (arr) => { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; };
+  const mkFile = (blobObj, folder) => {
+    const id = 'mockfile' + String(++fileSeq).padStart(20, '0');
+    const file = { id, name: blobObj.name, blob: blobObj, folder,
+      getName: () => file.name, getId: () => id, getUrl: () => 'https://drive.google.com/file/d/' + id + '/view',
+      makeCopy: (name, dest) => dest.createFile(Object.assign({}, blobObj, { name })) };
+    driveFiles[id] = file;
+    return file;
+  };
   const mkFolder = (name, path) => {
-    const f = { name, path, children: [], editors: [],
-      createFile: (b) => { files.push(b); return { getUrl: () => 'https://drive.google.com/mock/' + b.name }; },
+    const f = { name, path, children: [], editors: [], files: [],
+      createFile: (b) => { files.push(b); const file = mkFile(b, f); f.files.push(file); return file; },
+      getFiles: () => iter(f.files.slice()),
+      getFilesByName: (n) => iter(f.files.filter((x) => x.name === n)),
       getFoldersByName: (n) => { const m = f.children.filter((c) => c.name === n); let i = 0; return { hasNext: () => i < m.length, next: () => m[i++] }; },
       createFolder: (n) => { const c = mkFolder(n, path + '/' + n); f.children.push(c); return c; },
       addEditor: (e) => { f.editors.push(e); return f; },
@@ -109,7 +123,10 @@ function createEnv(sheetsJson, opts = {}) {
     return f;
   };
   const root = mkFolder('マイドライブ', '');
-  const blob = (name) => ({ name, data: '', charset: '', setDataFromString(s, cs) { this.data = s; this.charset = cs; return this; } });
+  const blob = (name, data, type) => ({ name, data: data === undefined ? '' : data, type, charset: '', setDataFromString(s, cs) { this.data = s; this.charset = cs; return this; } });
+  const store = () => { const m = {}; return { getProperty: (k) => (k in m ? m[k] : null), setProperty: (k, v) => { m[k] = String(v); }, _m: m }; };
+  const scriptProps = store(), docProps = store();
+  const cache = {}; const mails = [];
   const context = {
     console,
     SpreadsheetApp: {
@@ -118,19 +135,23 @@ function createEnv(sheetsJson, opts = {}) {
       newDataValidation: () => chain({ build: () => ({}) }),
       ProtectionType: { SHEET: 'SHEET' },
     },
-    Utilities: { formatDate: fmt, newBlob: (d, type, name) => blob(name) },
+    Utilities: { formatDate: fmt, newBlob: (d, type, name) => blob(name, d, type), base64Decode: (s) => Array.from(Buffer.from(s, 'base64')) },
     DriveApp: {
       getRootFolder: () => root,
       getFolderById: () => root,
+      getFileById: (id) => { if (!driveFiles[id]) throw new Error('No item with the given ID could be found'); return driveFiles[id]; },
     },
+    CacheService: { getScriptCache: () => ({ get: (k) => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
+    MailApp: { sendEmail: (to, subject, body) => { mails.push({ to, subject, body }); } },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/mock/exec' }) },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, waitLock: () => true, releaseLock: () => {} }) },
-    Session: { getActiveUser: () => ({ getEmail: () => 'tester' }) },
-    PropertiesService: { getDocumentProperties: () => ({ getProperty: () => null, setProperty: () => {} }) },
+    Session: { getActiveUser: () => ({ getEmail: () => 'tester' }), getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
+    PropertiesService: { getDocumentProperties: () => docProps, getScriptProperties: () => scriptProps },
   };
   vm.createContext(context);
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
   vm.runInContext(code, context, { filename: 'Code.gs' });
-  return { context, sheets, alerts, files, ss, root };
+  return { context, sheets, alerts, files, ss, root, driveFiles, mails, scriptProps, cache };
 }
 
 module.exports = { createEnv, MockSheet };

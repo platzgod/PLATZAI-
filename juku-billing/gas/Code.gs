@@ -89,6 +89,8 @@ function onOpen() {
     .addSeparator()
     .addItem('入金フォーム（スマホ用）を作成・更新', 'menuSetupForm')
     .addItem('資料を集めるフォルダを作って共有', 'menuCreateRequestFolders')
+    .addItem('資料あつめナビの準備（管理者）', 'menuPrepareNavi')
+    .addItem('資料あつめナビを開く', 'menuOpenNavi')
     .addItem('初期設定（最初に1回／シートが崩れたとき）', 'menuSetup')
     .addToUi();
 }
@@ -720,7 +722,10 @@ function toCsv(rows) {
 
 // ───────────────────────── シートの読み込み ─────────────────────────
 
-function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+function ss_() {
+  // Webアプリ（資料あつめナビ）から呼ばれたときは、準備のときに保存したIDで開く
+  return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SS_ID'));
+}
 function sheet_(name) { return ss_().getSheetByName(name) || ss_().insertSheet(name); }
 
 /** 見出し行で読む。戻り値: [{_row, 見出し: 値, ...}] */
@@ -1379,9 +1384,332 @@ function onCashFormSubmit(e) {
   } finally { lock.releaseLock(); }
 }
 
+// ───────────────────────── 資料あつめナビ（資料を集める担当者用の案内画面） ─────────────────────────
+//
+// 本体PCのブラウザで開く画面（Webアプリ）。質問に答え、ファイルのパスを貼り付けて選ぶだけで、
+// 決められたフォルダにファイルが入り、進み具合が「資料あつめ」シートに記録される。
+// ・Webアプリは「自分（管理者）として実行」で公開する → 担当者はGoogleの承認画面を見ずに使える
+// ・合言葉（管理者が決める）を知っている人だけが使える
+// ・クライアントから呼べるのは名前が「navi」で始まり「_」で終わらない関数だけ
+
+var NAVI_SHEET = '資料あつめ';
+var NAVI_HEAD = ['No', '資料', '入れる所', '状態', 'ファイル', '回答', '更新日時', '回答データ'];
+var NAVI_STATUS = ['未着手', '入れた', 'ない', 'わからない', 'あとで', '電話した'];
+var NAVI_MAX_BYTES = 30 * 1024 * 1024;
+var NAVI_EXT = ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'heif', 'gif', 'webp', 'xlsx', 'xls', 'xlsm', 'csv', 'txt', 'doc', 'docx', 'zip', 'tsv'];
+
+/** 画面の中身（ここを直せば画面の文言が変わる） */
+var NAVI_DOCS = [
+  { no: '00', title: 'NSSに電話する', kind: 'call',
+    what: 'NSS（日本システム収納）は、保護者の口座から月謝を引き落としてくれる会社です。電話1回で、01〜05の資料をまとめて頼めます。',
+    questions: [
+      { key: 'school', label: '塾の名前', type: 'text', setting: '塾名' },
+      { key: 'nssTel', label: 'NSSの電話番号', type: 'text', setting: 'NSS電話番号', hint: '契約書やNSSからの書類に書いてあります' },
+      { key: 'nssCode', label: '塾の委託者コード（団体コード）', type: 'text', setting: 'NSS委託者コード', hint: '電話で聞かれたら答える番号です。わからなければ電話で聞いてください' },
+      { key: 'nssPerson', label: 'NSSで話した人の名前', type: 'text' },
+      { key: 'callDate', label: '電話した日', type: 'date' },
+      { key: 'arrive', label: '資料が届く予定の日', type: 'date' },
+      { key: 'api', label: 'API（パソコンから自動で送るしくみ）はありましたか？', type: 'choice', choices: ['ある', 'ない', '聞けなかった'], setting: 'NSS API' }
+    ] },
+  { no: '01', title: '請求データの説明書と見本', from: 'NSS', where: 'NSSからメールで届きます（00の電話で頼んだもの）' },
+  { no: '02', title: '振替結果データの説明書と見本（結果コードの一覧）', from: 'NSS', where: 'NSSからメールで届きます' },
+  { no: '03', title: '締切日と引落日の一覧（来年1年分）', from: 'NSS', where: 'NSSからメールで届きます' },
+  { no: '04', title: '送信画面（サイト・アプリ）の使い方の説明書', from: 'NSS', where: 'NSSからメールで届きます' },
+  { no: '05', title: 'お客様番号の一覧', from: 'NSS', where: 'NSSからメールで届きます', sensitive: true },
+  { no: '06', title: '月謝の料金表', from: '塾', what: '学年やコース、週何回かで月謝がいくらかわかる表', where: '保護者に配っている料金表・パンフレット・入塾案内でOK' },
+  { no: '07', title: '割引のきまり', from: '塾', what: '兄弟割・一括で払う人の割引・紹介割引など、安くなる決まり', where: '入塾案内や規定の紙',
+    table: ['割引の名前', 'どんなときに安くなる？', 'いくら安くなる？'], example: ['兄弟割', '兄弟で通っているとき、2人目', '月謝の5%、施設費が半分'] },
+  { no: '08', title: '毎年の請求カレンダー', from: '塾', what: '夏期講習・冬期講習・テスト対策・模試・テキスト代を、何月にいくら請求するか', where: '年間予定表や講習の案内',
+    table: ['請求するもの', '何月に？', 'だれに？', 'いくら？'], example: ['夏期講習', '7月', '申し込んだ人', '学年ごとに案内の金額'] },
+  { no: '09', title: 'スクマネの生徒一覧（CSV）', from: '塾', what: 'スクマネ（生徒管理の画面）から取り出した生徒の一覧ファイル',
+    where: 'スクマネの生徒一覧で「CSV出力」や「エクスポート」のボタンを押すと、パソコンの「ダウンロード」に保存されます。わからなければスクマネの問い合わせに「生徒一覧をCSVで出したい」と聞いてください' },
+  { no: '10', title: '申込書（何も書いていない用紙）', from: '塾', what: '入塾申込書と講習申込書の、何も書いていない用紙', where: '紙ならスキャンするか、スマホで写真をとってパソコンに送ってください' },
+  { no: '11', title: '税理士に出す形', from: '税理士', what: '毎月の売上を税理士さん（または会計ソフト）に渡すときの形',
+    where: '税理士さんに「月謝の売上データを、どんな形で渡せばいいか、見本をください」と聞いてください',
+    questions: [
+      { key: 'taxOffice', label: '税理士事務所の名前', type: 'text' },
+      { key: 'software', label: '使っている会計ソフト', type: 'choice', choices: ['freee', '弥生', 'マネーフォワード', '税理士さんにExcelで渡している', 'その他', 'わからない'] }
+    ] },
+  { no: '12', title: '銀行の入金明細（1か月分）', from: '銀行', what: '塾の銀行口座に、だれからいくら振り込まれたかの一覧', sensitive: true,
+    where: 'ネットバンキングの「入出金明細」で「ダウンロード（CSV）」。ネットバンキングがなければ、通帳の1か月分のページを写真でOK',
+    questions: [
+      { key: 'bank', label: '銀行の名前', type: 'text' },
+      { key: 'netbank', label: 'ネットバンキングはありますか？', type: 'choice', choices: ['ある', 'ない', 'わからない'] }
+    ] }
+];
+
+function naviDoc_(no) {
+  var d = NAVI_DOCS.filter(function (x) { return x.no === no; })[0];
+  if (!d) throw new Error('資料の番号がちがいます: ' + no);
+  return d;
+}
+function naviFolderName_(no) { return no === '00' ? null : REQUEST_FOLDERS[Number(no) - 1]; }
+
+var naviCache_ = {};  // 1回の処理の中だけ使う（フォルダを何度も探さないため）
+function naviFolder_(no) {
+  if (!naviCache_.root) {
+    var f = DriveApp.getRootFolder();
+    REQUEST_ROOT.forEach(function (n) { f = getOrCreateFolder_(f, n); });
+    naviCache_.root = f;
+  }
+  if (!no) return naviCache_.root;
+  if (!naviCache_[no]) naviCache_[no] = getOrCreateFolder_(naviCache_.root, naviFolderName_(no));
+  return naviCache_[no];
+}
+
+/** 合言葉の確認（10分に10回まちがえたら止める） */
+function naviCheck_(pass) {
+  var props = PropertiesService.getScriptProperties();
+  var real = props.getProperty('NAVI_PASS');
+  if (!real) throw new Error('まだ準備ができていません。管理者に「資料あつめナビの準備」をしてもらってください。');
+  var cache = CacheService.getScriptCache();
+  var miss = Number(cache.get('NAVI_MISS') || 0);
+  if (miss >= 10) throw new Error('合言葉を何度もまちがえたため、10分間止めています。少し待ってからやり直してください。');
+  if (nfkc(pass) !== real) {
+    cache.put('NAVI_MISS', String(miss + 1), 600);
+    throw new Error('合言葉がちがいます。もう一度入れてください。');
+  }
+}
+
+function naviSheet_() {
+  var sh = sheet_(NAVI_SHEET);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, NAVI_HEAD.length).setValues([NAVI_HEAD]);
+    var rows = NAVI_DOCS.map(function (d) { return [d.no, d.title, naviFolderName_(d.no) || '（電話）', '未着手', '', '', '', '{}']; });
+    sh.getRange(2, 1, rows.length, NAVI_HEAD.length).setNumberFormat('@');
+    sh.getRange(2, 1, rows.length, NAVI_HEAD.length).setValues(rows);
+    styleHeader_(sh, NAVI_HEAD.length);
+  }
+  return sh;
+}
+
+function naviReadRows_() {
+  var v = naviSheet_().getDataRange().getValues();
+  var out = {};
+  for (var i = 1; i < v.length; i++) {
+    var no = String(v[i][0]).padStart ? String(v[i][0]).padStart(2, '0') : String(v[i][0]);
+    var data = {};
+    try { data = JSON.parse(v[i][7] || '{}'); } catch (e) { data = {}; }
+    out[no] = { row: i + 1, status: String(v[i][3] || '未着手'), data: data };
+  }
+  return out;
+}
+
+function naviWriteRow_(no, status, data, files) {
+  var rows = naviReadRows_();
+  var r = rows[no];
+  if (!r) throw new Error('資料あつめシートに ' + no + ' の行がありません');
+  var d = naviDoc_(no);
+  var human = [];
+  (d.questions || []).forEach(function (q) { if (data.answers && data.answers[q.key]) human.push(q.label + '：' + data.answers[q.key]); });
+  if (data.memo) human.push('メモ：' + data.memo);
+  if (data.table && data.table.length) human.push('表に' + data.table.length + '行入力');
+  var fileText = (files || []).map(function (f) { return f.name; }).join('\n');
+  var sh = naviSheet_();
+  sh.getRange(r.row, 4, 1, 5).setNumberFormats([['@', '@', '@', 'yyyy/mm/dd hh:mm', '@']])
+    .setValues([[status, fileText, human.join('\n'), new Date(), JSON.stringify(data)]]);
+}
+
+function naviFiles_(no) {
+  if (no === '00') return [];
+  var it = naviFolder_(no).getFiles();
+  var out = [];
+  while (it.hasNext()) { var f = it.next(); out.push({ name: f.getName(), url: f.getUrl() }); }
+  out.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  return out;
+}
+
+function naviState_(no) {
+  var rows = naviReadRows_();
+  var d = naviDoc_(no);
+  var r = rows[no] || { status: '未着手', data: {} };
+  var files = naviFiles_(no);
+  var status = r.status;
+  if (files.length && (status === '未着手' || status === 'あとで')) status = '入れた';
+  return { no: no, status: status, data: r.data, files: files, folder: naviFolderName_(no) };
+}
+
+/** 最初に呼ぶ：画面に必要な情報をすべて返す */
+function naviLoad(pass) {
+  naviCheck_(pass);
+  var settings = readSettings_();
+  var states = {};
+  NAVI_DOCS.forEach(function (d) { states[d.no] = naviState_(d.no); });
+  // 設定にある値を最初から入れておく（電話の質問）
+  var call = states['00'];
+  call.data.answers = call.data.answers || {};
+  NAVI_DOCS[0].questions.forEach(function (q) {
+    if (q.setting && !call.data.answers[q.key] && settings[q.setting]) call.data.answers[q.key] = String(settings[q.setting]);
+  });
+  return { docs: NAVI_DOCS, states: states, worker: getProp_('NAVI_WORKER') || '', root: REQUEST_ROOT.join(' > '),
+    maxMB: NAVI_MAX_BYTES / 1024 / 1024, exts: NAVI_EXT };
+}
+
+/** 状態・回答・メモを保存する（patch に入っているものだけ更新） */
+function naviSave(pass, no, patch) {
+  naviCheck_(pass);
+  var d = naviDoc_(no);
+  var cur = naviState_(no);
+  var data = cur.data || {};
+  patch = patch || {};
+  if (patch.answers) {
+    data.answers = data.answers || {};
+    (d.questions || []).forEach(function (q) {
+      if (q.key in patch.answers) {
+        var v = nfkc(patch.answers[q.key]).slice(0, 200);
+        if (q.type === 'choice' && v && q.choices.indexOf(v) < 0) throw new Error('「' + q.label + '」の答えがちがいます');
+        data.answers[q.key] = v;
+        if (q.setting && v) setSetting_(q.setting, v);
+      }
+    });
+  }
+  if ('memo' in patch) data.memo = nfkc(patch.memo).slice(0, 500);
+  if ('where' in patch) data.where = nfkc(patch.where).slice(0, 50);
+  var status = patch.status || cur.status;
+  if (NAVI_STATUS.indexOf(status) < 0) throw new Error('状態がちがいます: ' + status);
+  if (patch.worker) setProp_('NAVI_WORKER', nfkc(patch.worker).slice(0, 30));
+  naviWriteRow_(no, status, data, cur.files);
+  return naviState_(no);
+}
+
+function naviUniqueName_(folder, name) {
+  var base = name.replace(/\.[^.]*$/, ''), ext = (name.match(/\.[^.]*$/) || [''])[0];
+  var candidate = name, n = 2;
+  while (folder.getFilesByName(candidate).hasNext()) candidate = base + ' (' + (n++) + ')' + ext;
+  return candidate;
+}
+
+function naviCheckFileName_(name) {
+  name = nfkc(name).replace(/[\\/:*?"<>|]/g, '_');
+  if (!name) throw new Error('ファイルの名前がありません');
+  var ext = (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
+  if (NAVI_EXT.indexOf(ext) < 0) {
+    throw new Error('「' + name + '」は入れられない種類のファイルです。PDF・写真（JPG/PNG）・Excel・CSV・Word などを選んでください。');
+  }
+  return name;
+}
+
+/** パソコンのファイルを受け取ってフォルダに入れる（file = {name, type, data(base64)}） */
+function naviUpload(pass, no, file) {
+  naviCheck_(pass);
+  if (no === '00') throw new Error('この手順ではファイルは入れません');
+  var name = naviCheckFileName_(file && file.name);
+  var bytes = Utilities.base64Decode(String(file.data || ''));
+  if (!bytes.length) throw new Error('ファイルが空です（0バイト）。もう一度選んでください。');
+  if (bytes.length > NAVI_MAX_BYTES) throw new Error('ファイルが大きすぎます（' + Math.round(bytes.length / 1048576) + 'MB）。30MBまでです。');
+  var folder = naviFolder_(no);
+  var saved = folder.createFile(Utilities.newBlob(bytes, file.type || 'application/octet-stream', naviUniqueName_(folder, name)));
+  var st = naviState_(no);
+  st.data.where = st.data.where || 'パソコン';
+  naviWriteRow_(no, '入れた', st.data, naviFiles_(no));
+  log_('資料あつめ', '', no + ' ' + saved.getName());
+  return { name: saved.getName(), url: saved.getUrl(), state: naviState_(no) };
+}
+
+/** Googleドライブのリンクから、ファイルのコピーをフォルダに入れる */
+function naviFromDrive(pass, no, link) {
+  naviCheck_(pass);
+  if (no === '00') throw new Error('この手順ではファイルは入れません');
+  var s = nfkc(link);
+  if (/\/folders\//.test(s)) throw new Error('これはフォルダのリンクです。フォルダを開いて、入れたいファイルのリンクをコピーしてください。');
+  var m = s.match(/\/d\/([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/);
+  if (!m) throw new Error('Googleドライブのファイルのリンクではないようです。ファイルを右クリック →「共有」→「リンクをコピー」で取ったリンクを貼ってください。');
+  var src;
+  try { src = DriveApp.getFileById(m[1]); } catch (e) {
+    throw new Error('そのリンクのファイルを開けませんでした。ファイルの持ち主に「共有」してもらうか、一度パソコンにダウンロードしてから入れてください。');
+  }
+  var folder = naviFolder_(no);
+  var copy = src.makeCopy(naviUniqueName_(folder, src.getName()), folder);
+  var st = naviState_(no);
+  st.data.where = 'Googleドライブ';
+  naviWriteRow_(no, '入れた', st.data, naviFiles_(no));
+  log_('資料あつめ', '', no + ' ' + copy.getName() + '（ドライブから）');
+  return { name: copy.getName(), url: copy.getUrl(), state: naviState_(no) };
+}
+
+/** 資料がないとき、画面の表に書いた内容をCSV（Excelで開ける）にしてフォルダに入れる */
+function naviSaveTable(pass, no, rows) {
+  naviCheck_(pass);
+  var d = naviDoc_(no);
+  if (!d.table) throw new Error('この資料には表の入力はありません');
+  var clean = (rows || []).map(function (r) { return d.table.map(function (_, i) { return nfkc(r[i]).slice(0, 200); }); })
+    .filter(function (r) { return r.some(String); });
+  if (!clean.length) throw new Error('表に何も書かれていません。1行以上書いてください。');
+  var folder = naviFolder_(no);
+  var name = naviUniqueName_(folder, d.title + '_画面で入力_' + fmtNow_('yyyyMMdd') + '.csv');
+  folder.createFile(Utilities.newBlob('﻿' + toCsv([d.table].concat(clean)), 'text/csv', name));
+  var st = naviState_(no);
+  st.data.table = clean;
+  st.data.where = '画面で入力';
+  naviWriteRow_(no, '入れた', st.data, naviFiles_(no));
+  return naviState_(no);
+}
+
+/** 終わり：まとめを返し、依頼した人にメールで知らせる */
+function naviFinish(pass) {
+  naviCheck_(pass);
+  var lines = [], counts = {};
+  NAVI_DOCS.forEach(function (d) {
+    var st = naviState_(d.no);
+    counts[st.status] = (counts[st.status] || 0) + 1;
+    lines.push(d.no + ' ' + d.title + '：' + st.status + (st.files.length ? '（' + st.files.length + 'ファイル）' : '') + (st.data.memo ? ' メモ：' + st.data.memo : ''));
+  });
+  var to = nfkc(readSettings_()['資料あつめの連絡先'] || '');
+  if (!to) { try { to = Session.getEffectiveUser().getEmail(); } catch (e) { to = ''; } }
+  var worker = getProp_('NAVI_WORKER') || '担当者';
+  var sent = false;
+  if (to) {
+    try {
+      MailApp.sendEmail(to, '【資料あつめ】' + worker + 'さんが入力を終えました',
+        worker + 'さんが資料あつめナビを最後まで進めました。\n\n' + lines.join('\n') +
+        '\n\n「' + NAVI_SHEET + '」シートと、Googleドライブの ' + REQUEST_ROOT.join(' > ') + ' を確認してください。');
+      sent = true;
+    } catch (e) { sent = false; }
+  }
+  log_('資料あつめ完了', '', worker + ' ' + JSON.stringify(counts));
+  return { lines: lines, counts: counts, sent: sent };
+}
+
+/** Webアプリとして開いたとき */
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Navi').setTitle('資料あつめナビ')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** 管理者：スプレッドシートの中で開く（試すとき・本体PCがこのアカウントでログインしているとき） */
+function menuOpenNavi() {
+  var html = HtmlService.createHtmlOutputFromFile('Navi').setWidth(1100).setHeight(760);
+  SpreadsheetApp.getUi().showModalDialog(html, '資料あつめナビ');
+}
+
+/** 管理者：合言葉・連絡先・フォルダ・資料あつめシートを準備する */
+function menuPrepareNavi() {
+  var ui = SpreadsheetApp.getUi();
+  var p = ui.prompt('資料あつめナビの準備 (1/2)', '担当者に伝える「合言葉」を決めて入れてください（4文字以上。例：さくら2026）', ui.ButtonSet.OK_CANCEL);
+  if (p.getSelectedButton() !== ui.Button.OK) return;
+  var pass = nfkc(p.getResponseText());
+  if (pass.length < 4) return alert_('合言葉は4文字以上にしてください。');
+  var m = ui.prompt('資料あつめナビの準備 (2/2)', '担当者が終わったときに知らせるメールアドレス（空欄なら自分のアドレス）', ui.ButtonSet.OK_CANCEL);
+  if (m.getSelectedButton() !== ui.Button.OK) return;
+  var mail = nfkc(m.getResponseText());
+  if (mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return alert_('メールアドレスの形が正しくありません: ' + mail);
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('NAVI_PASS', pass);
+  props.setProperty('SS_ID', ss_().getId());
+  if (mail) setSetting_('資料あつめの連絡先', mail);
+  createRequestFolders('');
+  naviSheet_();
+  var url = '';
+  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; }
+  log_('資料あつめ準備', '', 'ナビの準備');
+  alert_('準備ができました。合言葉：' + pass + '\n\n' +
+    (url ? '担当者用のページ：\n' + url + '\n本体PCでこのページを開き、デスクトップにショートカットを作ってください。'
+      : 'まだWebアプリとして公開されていません。導入手順書「9. 資料あつめナビ」のとおりに公開してください（1回だけ）。'));
+}
+
 // Node.js でのテスト用（Apps Script では無視される）
 if (typeof module !== 'undefined') {
   module.exports = { buildBills: buildBills, compareBills: compareBills, aggregateNss: aggregateNss, parseNssResult: parseNssResult,
-    applyNssResult: applyNssResult, createRequestFolders: createRequestFolders, REQUEST_FOLDERS: REQUEST_FOLDERS, reconcile: reconcile, buildLedger: buildLedger, studentCounts: studentCounts, validate: validate,
+    applyNssResult: applyNssResult, createRequestFolders: createRequestFolders, REQUEST_FOLDERS: REQUEST_FOLDERS, NAVI_DOCS: NAVI_DOCS, reconcile: reconcile, buildLedger: buildLedger, studentCounts: studentCounts, validate: validate,
     monthKey: monthKey, addMonths: addMonths, parseMonthList: parseMonthList, gradeOf: gradeOf, toCsv: toCsv, num: num };
 }

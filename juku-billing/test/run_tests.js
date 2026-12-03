@@ -313,5 +313,91 @@ console.log('\n[8] 資料を集めるフォルダ');
   test('共有とURLの案内が出る', () => assert.ok(e3.alerts.pop().includes('https://drive.google.com/drive/folders/mock/塾請求システム/提出書類')));
 }
 
+// ───────── 9. 資料あつめナビ（サーバー側）─────────
+console.log('\n[9] 資料あつめナビ');
+{
+  const e4 = createEnv(migrated, { promptText: ['さくら2026', 'boss@example.com'] });
+  const g = e4.context;
+  const PASS = 'さくら2026';
+  const b64 = (str) => Buffer.from(str).toString('base64');
+  const throws = (fn, re) => { try { fn(); } catch (e) { assert.ok(re.test(e.message), e.message); return; } assert.fail('エラーにならない'); };
+  test('準備の前は「準備ができていません」', () => throws(() => g.naviLoad(PASS), /準備ができていません/));
+  g.menuPrepareNavi();
+  test('準備で合言葉・連絡先・フォルダ・資料あつめシートができる', () => {
+    assert.strictEqual(e4.scriptProps.getProperty('NAVI_PASS'), PASS);
+    assert.ok(e4.alerts.pop().includes('https://script.google.com/macros/s/mock/exec'));
+    assert.strictEqual(e4.sheets['資料あつめ'].table().length, 13);
+    assert.ok(e4.sheets['設定'].data.some((r) => r[0] === '資料あつめの連絡先' && r[1] === 'boss@example.com'));
+  });
+  test('合言葉がちがうと使えない・10回まちがえると止まる', () => {
+    throws(() => g.naviLoad('ちがう'), /合言葉がちがいます/);
+    for (let i = 0; i < 9; i++) { try { g.naviLoad('x'); } catch (e) { /* */ } }
+    throws(() => g.naviLoad(PASS), /10分間止めています/);
+    delete e4.cache.NAVI_MISS;
+  });
+  const res = g.naviLoad(PASS);
+  test('読み込み：13の手順と状態が返る', () => {
+    assert.strictEqual(res.docs.length, 13);
+    assert.ok(Object.values(res.states).every((st) => st.status === '未着手'));
+    assert.strictEqual(res.states['06'].folder, '06_月謝の料金表');
+  });
+  test('電話の答えを保存すると設定にも入る・選択肢以外は保存しない', () => {
+    const st = g.naviSave(PASS, '00', { answers: { school: 'テスト塾', nssCode: '12345', api: 'ない' }, status: '電話した', worker: '山田' });
+    assert.strictEqual(st.status, '電話した');
+    const set = Object.fromEntries(e4.sheets['設定'].data.map((r) => [r[0], r[1]]));
+    assert.strictEqual(set['NSS委託者コード'], '12345');
+    assert.strictEqual(set['NSS API'], 'ない');
+    throws(() => g.naviSave(PASS, '00', { answers: { api: 'たぶん' } }), /答えがちがいます/);
+  });
+  test('パソコンのファイルを入れると06のフォルダに入り「入れた」になる・同じ名前は(2)', () => {
+    const r1 = g.naviUpload(PASS, '06', { name: '料金表.pdf', type: 'application/pdf', data: b64('%PDF-1.4 test') });
+    const r2 = g.naviUpload(PASS, '06', { name: '料金表.pdf', type: 'application/pdf', data: b64('%PDF-1.4 test2') });
+    assert.strictEqual(r1.name, '料金表.pdf');
+    assert.strictEqual(r2.name, '料金表 (2).pdf');
+    assert.strictEqual(r2.state.status, '入れた');
+    assert.deepStrictEqual(Array.from(r2.state.files, (f) => f.name), ['料金表 (2).pdf', '料金表.pdf']);
+    const row = e4.sheets['資料あつめ'].table().find((r) => r['No'] === '06');
+    assert.strictEqual(row['状態'], '入れた');
+    assert.ok(row['ファイル'].includes('料金表.pdf'));
+  });
+  test('入れられない種類・空のファイルは止める', () => {
+    throws(() => g.naviUpload(PASS, '06', { name: 'setup.exe', data: b64('x') }), /入れられない種類/);
+    throws(() => g.naviUpload(PASS, '06', { name: 'a.pdf', data: '' }), /空です/);
+  });
+  test('Googleドライブのリンクからコピーできる・フォルダのリンクは止める', () => {
+    const src = e4.root.createFile({ name: '請求データ仕様.pdf', data: 'x' });
+    const r = g.naviFromDrive(PASS, '01', 'https://drive.google.com/file/d/' + src.getId() + '/view?usp=sharing');
+    assert.strictEqual(r.state.status, '入れた');
+    assert.strictEqual(r.state.files[0].name, '請求データ仕様.pdf');
+    throws(() => g.naviFromDrive(PASS, '01', 'https://drive.google.com/drive/folders/abcdefghijklmnopqrstuvwxyz'), /フォルダのリンク/);
+    throws(() => g.naviFromDrive(PASS, '01', 'https://drive.google.com/file/d/zzzzzzzzzzzzzzzzzzzzzzzz/view'), /開けませんでした/);
+    throws(() => g.naviFromDrive(PASS, '01', 'C:\\Users\\a.pdf'), /リンクではない/);
+  });
+  test('資料がないときは画面の表をCSV（Excelで開ける）にして07に入れる', () => {
+    throws(() => g.naviSaveTable(PASS, '07', [['', '', '']]), /何も書かれていません/);
+    const st = g.naviSaveTable(PASS, '07', [['兄弟割', '2人目', '5%'], ['', '', ''], ['紹介', '紹介で入塾', '入塾金半額']]);
+    assert.strictEqual(st.status, '入れた');
+    assert.strictEqual(st.data.table.length, 2);
+    const folder = e4.root.children[0].children[0].children.find((c) => c.name === '07_割引のきまり');
+    const csv = folder.files[0].blob.data;
+    assert.ok(csv.startsWith('\ufeff割引の名前,'), csv);
+    assert.ok(csv.includes('兄弟割,2人目,5%'));
+  });
+  test('わからない・ないをメモ付きで記録できる', () => {
+    assert.strictEqual(g.naviSave(PASS, '02', { status: 'わからない', memo: 'NSSから届いていない' }).status, 'わからない');
+    assert.strictEqual(g.naviSave(PASS, '10', { status: 'ない', memo: '紙だけで原本なし' }).status, 'ない');
+    const row = e4.sheets['資料あつめ'].table().find((r) => r['No'] === '02');
+    assert.ok(row['回答'].includes('NSSから届いていない'));
+  });
+  test('おわりにすると連絡先にメールが届く', () => {
+    const r = g.naviFinish(PASS);
+    assert.ok(r.sent);
+    const m = e4.mails.pop();
+    assert.strictEqual(m.to, 'boss@example.com');
+    assert.ok(m.subject.includes('山田さん'), m.subject);
+    assert.ok(m.body.includes('06 月謝の料金表：入れた（2ファイル）'), m.body);
+  });
+}
+
 console.log(`\n結果: ${pass} 件成功 / ${fail} 件失敗`);
 process.exit(fail ? 1 : 0);

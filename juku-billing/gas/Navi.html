@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<title>資料あつめナビ</title>
+<style>
+  :root { --navy:#1d4e89; --navy2:#e8eef7; --orange:#c2410c; --orange2:#fff7ed; --green:#15803d; --green2:#ecfdf3; --gray:#52606d; --line:#cbd2d9; --bg:#f5f7fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 16px; color: #1f2933; background: var(--bg); line-height: 1.65; }
+  button { font: inherit; cursor: pointer; }
+  input, textarea, select { font: inherit; }
+  .hidden { display: none !important; }
+  .hint { font-size: 13.5px; color: var(--gray); }
+
+  /* はじめの画面 */
+  #login { max-width: 560px; margin: 8vh auto; background: #fff; border-radius: 14px; padding: 32px 36px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+  #login h1 { color: var(--navy); margin: 0 0 6px; font-size: 26px; }
+  .field { margin: 16px 0; }
+  .field label { display: block; font-weight: bold; margin-bottom: 4px; }
+  .field .hint { font-size: 13.5px; color: var(--gray); }
+  .field input[type=text], .field input[type=password], .field input[type=date], .field textarea, .field select {
+    width: 100%; padding: 10px 12px; border: 2px solid var(--line); border-radius: 8px; background: #fff; }
+  .field input:focus, .field textarea:focus { border-color: var(--navy); outline: none; }
+
+  .btn { border: none; border-radius: 10px; padding: 12px 22px; font-weight: bold; background: var(--navy); color: #fff; font-size: 17px; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:disabled { background: #9aa5b1; cursor: default; }
+  .btn.sub { background: #fff; color: var(--navy); border: 2px solid var(--navy); }
+  .btn.orange { background: var(--orange); }
+  .btn.small { padding: 7px 14px; font-size: 14.5px; }
+  .choices { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 4px; }
+  .choice { border: 2px solid var(--navy); background: #fff; color: var(--navy); border-radius: 12px; padding: 12px 20px; font-weight: bold; min-width: 150px; font-size: 17px; }
+  .choice .em { display: block; font-size: 26px; line-height: 1.2; }
+  .choice.on { background: var(--navy); color: #fff; }
+  .err { color: #b91c1c; font-weight: bold; margin-top: 8px; white-space: pre-wrap; }
+
+  /* 本体 */
+  #app { display: flex; min-height: 100vh; }
+  #side { width: 290px; background: #fff; border-right: 1px solid var(--line); padding: 16px 12px; flex-shrink: 0; }
+  #side h2 { font-size: 18px; color: var(--navy); margin: 0 6px 6px; }
+  .bar { height: 12px; background: #e4e7eb; border-radius: 6px; margin: 4px 6px 4px; overflow: hidden; }
+  .bar div { height: 100%; background: var(--green); width: 0; transition: width .3s; }
+  .bartext { font-size: 13.5px; color: var(--gray); margin: 0 6px 10px; }
+  .step { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: none; background: none; padding: 7px 8px; border-radius: 8px; font-size: 14.5px; }
+  .step:hover { background: var(--bg); }
+  .step.cur { background: var(--navy2); font-weight: bold; }
+  .step .ic { width: 24px; text-align: center; flex-shrink: 0; }
+  .step .nm { flex: 1; }
+  #main { flex: 1; padding: 24px 34px 60px; max-width: 900px; }
+  .title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .title h1 { margin: 0; font-size: 26px; color: var(--navy); }
+  .num { background: var(--orange); color: #fff; border-radius: 8px; padding: 2px 10px; font-weight: bold; font-size: 20px; }
+  .badge { border-radius: 99px; padding: 2px 12px; font-size: 14px; font-weight: bold; background: #e4e7eb; color: #3e4c59; }
+  .badge.done { background: var(--green2); color: var(--green); }
+  .badge.wait { background: var(--orange2); color: var(--orange); }
+  .folder { display: inline-block; margin-top: 8px; font-size: 14.5px; background: var(--orange2); color: var(--orange); border-radius: 6px; padding: 2px 10px; font-weight: bold; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-top: 16px; }
+  .card h3 { margin: 0 0 8px; font-size: 18px; color: var(--navy); }
+  .q { font-size: 19px; font-weight: bold; margin: 0 0 4px; }
+  .info dt { font-weight: bold; color: var(--gray); font-size: 14px; }
+  .info dd { margin: 0 0 8px; }
+  .warn { background: #fef2f2; border: 2px solid #f87171; border-radius: 10px; padding: 10px 14px; margin-top: 12px; }
+  .say { background: #f8fafc; border: 2px solid var(--navy); border-radius: 12px; padding: 14px 20px; line-height: 1.9; font-size: 17px; }
+  .say b { color: var(--navy); }
+  .files { margin: 8px 0 0; padding: 0; list-style: none; }
+  .files li { padding: 6px 10px; background: var(--green2); border-radius: 8px; margin-bottom: 6px; color: #14532d; }
+  .files a { color: inherit; }
+  .howto { display: flex; gap: 14px; flex-wrap: wrap; }
+  .howto > div { flex: 1; min-width: 260px; background: var(--bg); border-radius: 10px; padding: 10px 14px; }
+  .key { display: inline-block; border: 1px solid #9aa5b1; border-bottom-width: 3px; border-radius: 5px; padding: 0 6px; font-size: 14px; background: #fff; font-family: monospace; }
+  .stepbox { border-left: 5px solid var(--navy); padding: 4px 0 4px 14px; margin: 14px 0; }
+  .stepbox .sn { font-weight: bold; color: var(--navy); }
+  #pathInput { width: 100%; padding: 12px; border: 2px dashed var(--navy); border-radius: 10px; background: #fff; font-family: monospace; font-size: 15px; }
+  .ok { color: var(--green); font-weight: bold; }
+  .drop { border: 2px dashed #9aa5b1; border-radius: 10px; padding: 14px; text-align: center; color: var(--gray); margin-top: 10px; }
+  .drop.over { background: var(--navy2); border-color: var(--navy); }
+  .pickhelp { background: #fffbeb; border: 2px solid #f0b429; border-radius: 10px; padding: 10px 14px; margin-top: 10px; }
+  table.edit { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  table.edit th { background: var(--navy2); color: var(--navy); text-align: left; padding: 6px 8px; font-size: 14.5px; border: 1px solid var(--line); }
+  table.edit td { border: 1px solid var(--line); padding: 0; }
+  table.edit input { width: 100%; border: none; padding: 9px 8px; font-size: 15px; }
+  table.edit input::placeholder { color: #9aa5b1; }
+  .nav { display: flex; justify-content: space-between; margin-top: 22px; gap: 10px; flex-wrap: wrap; }
+  #toast { position: fixed; right: 20px; bottom: 20px; background: #14532d; color: #fff; padding: 10px 18px; border-radius: 10px; font-weight: bold; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  #busy { position: fixed; inset: 0; background: rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold; color: var(--navy); z-index: 10; }
+  .done-big { text-align: center; padding: 30px 10px; }
+  .done-big .em { font-size: 60px; }
+  .sumtable { width: 100%; border-collapse: collapse; }
+  .sumtable td { border-bottom: 1px solid var(--line); padding: 6px 8px; }
+</style>
+</head>
+<body>
+
+<!-- ─── はじめの画面 ─── -->
+<div id="login">
+  <h1>資料あつめナビ</h1>
+  <p>質問に答えながら、資料を決められたフォルダに入れていきます。<br>途中でやめても、次に開いたときに続きからできます。</p>
+  <div class="field"><label for="worker">あなたの名前</label><input type="text" id="worker" placeholder="例）山田"></div>
+  <div class="field"><label for="pass">合言葉</label><input type="password" id="pass" autocomplete="off">
+    <div class="hint">依頼した人から聞いた合言葉を入れてください</div></div>
+  <button class="btn" id="startBtn">はじめる →</button>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<!-- ─── 本体 ─── -->
+<div id="app" class="hidden">
+  <nav id="side">
+    <h2>資料あつめナビ</h2>
+    <div class="bar"><div id="barIn"></div></div>
+    <div class="bartext" id="barText"></div>
+    <div id="steps"></div>
+  </nav>
+  <main id="main"></main>
+</div>
+
+<input type="file" id="fileInput" class="hidden" multiple>
+<div id="toast"></div>
+<div id="busy" class="hidden"><span id="busyText">保存しています…</span></div>
+
+<script>
+'use strict';
+var S = { pass: '', docs: [], states: {}, cur: null, ui: {}, maxMB: 30, exts: [] };
+var DONE = ['入れた', 'ない', '電話した'];
+var ICON = { '未着手': '⬜', '入れた': '✅', 'ない': '➖', 'わからない': '❓', 'あとで': '⏸', '電話した': '📞' };
+
+// ─── サーバー呼び出し ───
+function call(name) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolve, reject) {
+    var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(function (e) { reject(e); });
+    r[name].apply(r, args);
+  });
+}
+function busy(on, text) {
+  document.getElementById('busyText').textContent = text || '保存しています…';
+  document.getElementById('busy').classList.toggle('hidden', !on);
+}
+function toast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove('show'); }, 2200);
+}
+function errMsg(e) { return (e && e.message ? e.message : String(e)).replace(/^Exception: /, '').replace(/^Error: /, ''); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function el(id) { return document.getElementById(id); }
+function store(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { return null; } }
+
+// ─── はじめる ───
+function start() {
+  var pass = el('pass').value.trim(), worker = el('worker').value.trim();
+  el('loginErr').textContent = '';
+  if (!worker) { el('loginErr').textContent = '名前を入れてください'; return; }
+  if (!pass) { el('loginErr').textContent = '合言葉を入れてください'; return; }
+  busy(true, '開いています…');
+  call('naviLoad', pass).then(function (res) {
+    S.pass = pass; S.docs = res.docs; S.states = res.states; S.maxMB = res.maxMB; S.exts = res.exts;
+    store('navi_pass', pass); store('navi_worker', worker);
+    return call('naviSave', pass, '00', { worker: worker }).then(function (st) { S.states['00'] = st; });
+  }).then(function () {
+    busy(false);
+    el('login').classList.add('hidden'); el('app').classList.remove('hidden');
+    go(firstTodo());
+  }).catch(function (e) { busy(false); el('loginErr').textContent = errMsg(e); });
+}
+el('startBtn').onclick = start;
+el('pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') start(); });
+(function () { var w = store('navi_worker'); if (w) el('worker').value = w; var p = store('navi_pass'); if (p) el('pass').value = p; })();
+
+// ─── 左の一覧と進み具合 ───
+function isDone(no) { return DONE.indexOf(S.states[no].status) >= 0; }
+function firstTodo() {
+  for (var i = 0; i < S.docs.length; i++) if (!isDone(S.docs[i].no)) return S.docs[i].no;
+  return 'end';
+}
+function nextOf(no) {
+  var idx = S.docs.findIndex(function (d) { return d.no === no; });
+  for (var i = idx + 1; i < S.docs.length; i++) if (!isDone(S.docs[i].no)) return S.docs[i].no;
+  for (var j = 0; j < idx; j++) if (!isDone(S.docs[j].no)) return S.docs[j].no;
+  return 'end';
+}
+function renderSide() {
+  var done = S.docs.filter(function (d) { return isDone(d.no); }).length;
+  el('barIn').style.width = Math.round(done / S.docs.length * 100) + '%';
+  el('barText').textContent = S.docs.length + '個中 ' + done + '個 おわり';
+  var h = S.docs.map(function (d) {
+    var st = S.states[d.no].status;
+    return '<button class="step' + (S.cur === d.no ? ' cur' : '') + '" data-no="' + d.no + '"><span class="ic">' + (ICON[st] || '⬜') + '</span>' +
+      '<span class="nm">' + d.no + ' ' + esc(short(d.title)) + '</span></button>';
+  }).join('');
+  h += '<button class="step' + (S.cur === 'end' ? ' cur' : '') + '" data-no="end"><span class="ic">🏁</span><span class="nm">おわり（まとめ）</span></button>';
+  el('steps').innerHTML = h;
+  Array.prototype.forEach.call(el('steps').querySelectorAll('.step'), function (b) { b.onclick = function () { go(b.dataset.no); }; });
+}
+function short(t) { return t.replace(/（.*?）/g, ''); }
+
+function go(no) {
+  S.cur = no; S.ui[no] = S.ui[no] || {};
+  renderSide();
+  if (no === 'end') renderEnd(); else if (no === '00') renderCall(); else renderDoc(no);
+  window.scrollTo(0, 0);
+}
+function docOf(no) { return S.docs.filter(function (d) { return d.no === no; })[0]; }
+function badge(st) {
+  var cls = DONE.indexOf(st) >= 0 ? ' done' : (st === '未着手' ? '' : ' wait');
+  return '<span class="badge' + cls + '">' + (ICON[st] || '') + ' ' + esc(st) + '</span>';
+}
+function save(no, patch, msg) {
+  busy(true);
+  return call('naviSave', S.pass, no, patch).then(function (st) {
+    S.states[no] = st; busy(false); renderSide(); toast(msg || '保存しました'); return st;
+  }).catch(function (e) { busy(false); alert(errMsg(e)); throw e; });
+}
+
+// ─── 質問（テキスト・選択・日付）───
+function questionsHtml(d, st) {
+  if (!d.questions) return '';
+  var a = (st.data && st.data.answers) || {};
+  return d.questions.map(function (q) {
+    var v = a[q.key] || '';
+    var input;
+    if (q.type === 'choice') {
+      input = '<div class="choices">' + q.choices.map(function (c) {
+        return '<button type="button" class="choice small qchoice' + (v === c ? ' on' : '') + '" data-key="' + q.key + '" data-val="' + esc(c) + '">' + esc(c) + '</button>';
+      }).join('') + '</div><input type="hidden" data-q="' + q.key + '" value="' + esc(v) + '">';
+    } else {
+      input = '<input type="' + (q.type === 'date' ? 'date' : 'text') + '" data-q="' + q.key + '" value="' + esc(v) + '">';
+    }
+    return '<div class="field"><label>' + esc(q.label) + '</label>' + input + (q.hint ? '<div class="hint">' + esc(q.hint) + '</div>' : '') + '</div>';
+  }).join('');
+}
+function bindQuestions(root) {
+  Array.prototype.forEach.call(root.querySelectorAll('.qchoice'), function (b) {
+    b.onclick = function () {
+      Array.prototype.forEach.call(root.querySelectorAll('.qchoice[data-key="' + b.dataset.key + '"]'), function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      root.querySelector('input[data-q="' + b.dataset.key + '"]').value = b.dataset.val;
+    };
+  });
+}
+function collectAnswers(root) {
+  var a = {};
+  Array.prototype.forEach.call(root.querySelectorAll('[data-q]'), function (i) { a[i.dataset.q] = i.value; });
+  return a;
+}
+
+// ─── 00 NSSに電話 ───
+function renderCall() {
+  var d = docOf('00'), st = S.states['00'];
+  var a = (st.data && st.data.answers) || {};
+  var school = a.school || '〇〇塾';
+  el('main').innerHTML =
+    '<div class="title"><span class="num">00</span><h1>' + esc(d.title) + '</h1>' + badge(st.status) + '</div>' +
+    '<div class="card"><p>' + esc(d.what) + '</p>' +
+    '<h3>📞 電話でそのまま読む文</h3><div class="say">「お世話になっております。<b>' + esc(school) + '</b>の<b>' + esc(store('navi_worker') || '') + '</b>です。<br>' +
+    '口座振替の請求を、自分たちのパソコンで作れるように準備しています。<br>次の5つの資料を、<b>メールかPDF</b>でいただけますか。<br>' +
+    '① 請求データの<b>作り方の説明書</b>と見本のデータ<br>② 振替結果データの<b>説明書</b>と見本。<b>結果コードの一覧</b>も<br>' +
+    '③ 来年1年分の<b>データの締切日と引落日</b>の一覧<br>④ データを送る<b>画面（サイトやアプリ）の使い方</b>。<b>APIがあるか</b>も教えてください<br>' +
+    '⑤ いま登録されている<b>お客様番号の一覧</b><br>よろしくお願いします。」</div></div>' +
+    '<div class="card" id="qcard"><h3>✏️ わかったことを書いてください</h3>' + questionsHtml(d, st) + '</div>' +
+    '<div class="nav"><button class="btn sub" id="later">まだ電話していない（あとで）</button>' +
+    '<span><button class="btn sub" id="saveOnly">書いたところまで保存</button> <button class="btn" id="called">電話した → 保存してつぎへ</button></span></div>';
+  bindQuestions(el('qcard'));
+  el('saveOnly').onclick = function () { save('00', { answers: collectAnswers(el('qcard')) }).then(function () { renderCall(); }); };
+  el('later').onclick = function () { save('00', { answers: collectAnswers(el('qcard')), status: 'あとで' }, 'あとでやる、にしました').then(function () { go(nextOf('00')); }); };
+  el('called').onclick = function () { save('00', { answers: collectAnswers(el('qcard')), status: '電話した' }).then(function () { go(nextOf('00')); }); };
+}
+
+// ─── 01〜12 資料 ───
+function renderDoc(no) {
+  var d = docOf(no), st = S.states[no], ui = S.ui[no];
+  var h = '<div class="title"><span class="num">' + no + '</span><h1>' + esc(d.title) + '</h1>' + badge(st.status) + '</div>' +
+    '<div class="folder">入れる所：' + esc(st.folder) + '</div>' +
+    '<div class="card"><dl class="info">' +
+    (d.what ? '<dt>どんなもの？</dt><dd>' + esc(d.what) + '</dd>' : '') +
+    '<dt>どこにある？</dt><dd>' + esc(d.where) + '</dd></dl>' +
+    (d.sensitive ? '<div class="warn">⚠️ <b>個人の情報が入っている資料です。</b>口座番号が見える写真は、紙やふせんで隠してからとってください。メールで人に送らないでください。</div>' : '') +
+    (st.files.length ? '<h3 style="margin-top:12px">✅ もう入っているファイル</h3><ul class="files">' + st.files.map(function (f) {
+      return '<li>📄 <a href="' + esc(f.url) + '" target="_blank">' + esc(f.name) + '</a></li>'; }).join('') + '</ul>' : '') +
+    '</div>';
+  if (d.questions) h += '<div class="card" id="qcard"><h3>✏️ わかることを書いてください</h3>' + questionsHtml(d, st) +
+    '<button class="btn small" id="qsave">保存</button></div>';
+
+  h += '<div class="card"><p class="q">' + (st.files.length ? 'ほかにも入れるファイルはありますか？' : 'この資料はありますか？') + '</p><div class="choices">' +
+    choice('have', '📄', st.files.length ? 'まだある' : 'ある', ui.have === 'have') +
+    choice('none', '➖', st.files.length ? 'もうない（おわり）' : 'ない', ui.have === 'none') +
+    choice('unknown', '❓', 'わからない', ui.have === 'unknown') +
+    choice('later', '⏸', 'あとでやる', false) + '</div><div id="haveArea"></div></div>' +
+    '<div class="nav"><button class="btn sub" id="back">← もどる</button><button class="btn sub" id="skip">つぎへ →</button></div>';
+  el('main').innerHTML = h;
+
+  if (d.questions) {
+    bindQuestions(el('qcard'));
+    el('qsave').onclick = function () { save(no, { answers: collectAnswers(el('qcard')) }); };
+  }
+  Array.prototype.forEach.call(el('main').querySelectorAll('.choice[data-have]'), function (b) {
+    b.onclick = function () {
+      var v = b.dataset.have;
+      var answers = d.questions ? collectAnswers(el('qcard')) : undefined;
+      if (v === 'later') { save(no, { status: 'あとで', answers: answers }, 'あとでやる、にしました').then(function () { go(nextOf(no)); }); return; }
+      if (v === 'none' && st.files.length) { save(no, { status: '入れた', answers: answers }, 'この資料はおわりです').then(function () { go(nextOf(no)); }); return; }
+      ui.have = v; ui.where = null; renderDoc(no);
+    };
+  });
+  el('back').onclick = function () { var i = S.docs.findIndex(function (x) { return x.no === no; }); go(S.docs[Math.max(0, i - 1)].no); };
+  el('skip').onclick = function () { go(nextOf(no)); };
+
+  var area = el('haveArea');
+  if (ui.have === 'have') renderWhere(no, area);
+  if (ui.have === 'none') renderNone(no, area);
+  if (ui.have === 'unknown') renderUnknown(no, area);
+}
+function choice(key, em, label, on) {
+  return '<button type="button" class="choice' + (on ? ' on' : '') + '" data-have="' + key + '"><span class="em">' + em + '</span>' + esc(label) + '</button>';
+}
+
+function renderWhere(no, area) {
+  var ui = S.ui[no];
+  area.innerHTML = '<hr style="border:none;border-top:1px solid var(--line);margin:16px 0"><p class="q">どこにありますか？</p><div class="choices">' +
+    whereBtn('pc', '💻', 'パソコンの中', ui.where) + whereBtn('drive', '☁️', 'Googleドライブ', ui.where) +
+    whereBtn('paper', '📃', '紙だけ', ui.where) + whereBtn('mail', '📧', 'メールに付いている', ui.where) + '</div><div id="whereArea"></div>';
+  Array.prototype.forEach.call(area.querySelectorAll('[data-where]'), function (b) {
+    b.onclick = function () { ui.where = b.dataset.where; renderWhere(no, area); };
+  });
+  var w = el('whereArea');
+  if (ui.where === 'pc') renderPc(no, w);
+  if (ui.where === 'drive') renderDrive(no, w);
+  if (ui.where === 'paper') renderMove(w, '📃 紙のときは、先にパソコンに入れます',
+    '<b>スキャナー</b>があれば、スキャンしてPDFにしてパソコンに保存します。<br>なければ<b>スマホで写真</b>をとって、自分あてにメールで送り、パソコンでそのメールを開いて写真を保存します。<br>（明るい所で、文字が読めるようにとってください）', no);
+  if (ui.where === 'mail') renderMove(w, '📧 メールに付いているときは、先にパソコンに保存します',
+    '① メールを開く<br>② 付いているファイル（PDFなど）の上にマウスをのせる<br>③ <b>↓（ダウンロード）</b>のマークを押す<br>→ パソコンの<b>「ダウンロード」</b>フォルダに保存されます', no);
+}
+function whereBtn(key, em, label, cur) {
+  return '<button type="button" class="choice' + (cur === key ? ' on' : '') + '" data-where="' + key + '"><span class="em">' + em + '</span>' + esc(label) + '</button>';
+}
+function renderMove(w, title, body, no) {
+  w.innerHTML = '<div class="card" style="background:var(--bg)"><h3>' + title + '</h3><p>' + body + '</p>' +
+    '<button class="btn" id="toPc">保存できた → パソコンのファイルを入れる</button></div>';
+  el('toPc').onclick = function () { S.ui[no].where = 'pc'; renderDoc(no); };
+}
+
+// ─── パスを貼り付けて、ファイルを選ぶ ───
+function parsePaths(text) {
+  var lines = String(text || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+  if (!lines.length) return { error: '' };
+  var out = [];
+  for (var i = 0; i < lines.length; i++) {
+    var s = lines[i].replace(/^["'“”]+|["'“”]+$/g, '');
+    if (/^https?:\/\/(drive|docs)\.google\.com\//.test(s)) return { drive: s };
+    if (/^file:\/\//i.test(s)) { try { s = decodeURIComponent(s.replace(/^file:\/\/\/?/i, '')); } catch (e) { /* そのまま */ } }
+    if (!(/^[A-Za-z]:[\\\/]/.test(s) || /^\\\\/.test(s) || /^\//.test(s))) {
+      return { error: 'ファイルの場所（パス）ではないようです。\nファイルを右クリック →「パスのコピー」をしてから、ここに貼り付けてください。' };
+    }
+    var name = s.split(/[\\\/]/).pop();
+    if (!/\.[A-Za-z0-9]{1,5}$/.test(name)) return { error: '「' + name + '」はフォルダの場所のようです。\nフォルダを開いて、入れたい「ファイル」を右クリック →「パスのコピー」をしてください。' };
+    var ext = name.split('.').pop().toLowerCase();
+    if (S.exts.indexOf(ext) < 0) return { error: '「' + name + '」は入れられない種類のファイルです。PDF・写真・Excel・CSV・Word などを選んでください。' };
+    out.push({ path: s, name: name, dir: s.slice(0, s.length - name.length) });
+  }
+  return { files: out };
+}
+
+function renderPc(no, w) {
+  var ui = S.ui[no];
+  w.innerHTML =
+    '<div class="stepbox"><div class="sn">ステップ1　ファイルの場所をコピーする</div>' +
+    '<div class="howto"><div><b>Windows 11</b><br>入れたいファイルを<b>右クリック</b> →「<b>パスのコピー</b>」<br><span class="hint">（またはファイルを選んで <span class="key">Ctrl</span>+<span class="key">Shift</span>+<span class="key">C</span>）</span></div>' +
+    '<div><b>Windows 10</b><br><span class="key">Shift</span> を押しながら、ファイルを<b>右クリック</b> →「<b>パスとしてコピー</b>」</div></div></div>' +
+    '<div class="stepbox"><div class="sn">ステップ2　下の枠をクリックして、貼り付ける（<span class="key">Ctrl</span>+<span class="key">V</span>）</div>' +
+    '<input type="text" id="pathInput" placeholder="ここに貼り付け　例）&quot;C:\\Users\\inoue\\Downloads\\料金表.pdf&quot;" value="' + esc(ui.pathText || '') + '">' +
+    '<div id="pathResult"></div></div>' +
+    '<div class="stepbox"><div class="sn">ステップ3　ファイルを選んで入れる</div>' +
+    '<button class="btn" id="pickBtn">📂 ファイルを選ぶ</button>' +
+    '<div class="pickhelp" id="pickHelp">ファイルを選ぶ画面が開いたら：<br>' +
+    '① 画面のいちばん下の「<b>ファイル名</b>」の欄をクリック<br>② <span class="key">Ctrl</span>+<span class="key">V</span> で<b>さっきと同じものを貼り付け</b><br>③ <span class="key">Enter</span> を押す（または「開く」を押す）</div>' +
+    '<div class="drop" id="drop">または、ファイルをここに<b>ドラッグ</b>（つかんで移動）しても入れられます</div>' +
+    '<div id="pcResult"></div></div>';
+  var input = el('pathInput');
+  var show = function () {
+    ui.pathText = input.value;
+    var r = parsePaths(input.value);
+    ui.expect = r.files ? r.files.map(function (f) { return f.name; }) : [];
+    var out = el('pathResult');
+    if (r.drive) { out.innerHTML = '<div class="err">これはGoogleドライブのリンクです。上で「☁️ Googleドライブ」を選んでください。</div>'; return; }
+    if (r.error) { out.innerHTML = '<div class="err">' + esc(r.error) + '</div>'; return; }
+    if (r.files) {
+      out.innerHTML = '<p class="ok">✓ わかりました。入れるファイル：' + r.files.map(function (f) { return '「' + esc(f.name) + '」'; }).join('、') + '</p>' +
+        '<p class="hint" style="font-size:14px;color:var(--gray)">場所：' + esc(r.files[0].dir) + '</p>' +
+        (r.files.length > 1 ? '<p class="hint">※ 2つ以上のときは、ファイルを選ぶ画面で1つずつ貼り付けるか、まとめてドラッグしてください。</p>' : '');
+    } else out.innerHTML = '';
+  };
+  input.addEventListener('input', show);
+  input.addEventListener('paste', function () { setTimeout(show, 0); });
+  show();
+  var fi = el('fileInput');
+  el('pickBtn').onclick = function () {
+    fi.value = '';
+    fi.accept = S.exts.map(function (e) { return '.' + e; }).join(',');
+    fi.onchange = function () { handleFiles(no, Array.prototype.slice.call(fi.files)); };
+    fi.click();
+  };
+  var drop = el('drop');
+  drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', function () { drop.classList.remove('over'); });
+  drop.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('over'); handleFiles(no, Array.prototype.slice.call(e.dataTransfer.files)); });
+}
+
+function handleFiles(no, files) {
+  if (!files.length) return;
+  var ui = S.ui[no], res = el('pcResult');
+  var expect = ui.expect || [];
+  var bad = [];
+  files.forEach(function (f) {
+    var ext = f.name.split('.').pop().toLowerCase();
+    if (S.exts.indexOf(ext) < 0) bad.push('「' + f.name + '」は入れられない種類のファイルです');
+    else if (f.size > S.maxMB * 1024 * 1024) bad.push('「' + f.name + '」は大きすぎます（' + S.maxMB + 'MBまで）');
+    else if (f.size === 0) bad.push('「' + f.name + '」は空のファイルです');
+  });
+  if (bad.length) { res.innerHTML = '<div class="err">' + esc(bad.join('\n')) + '</div>'; return; }
+  var other = expect.length ? files.filter(function (f) { return expect.indexOf(f.name) < 0; }) : [];
+  if (other.length) {
+    res.innerHTML = '<div class="warn">貼り付けたファイル（' + expect.map(esc).join('、') + '）と、選んだファイル（' + other.map(function (f) { return esc(f.name); }).join('、') +
+      '）がちがいます。<br><button class="btn small orange" id="goAnyway">このまま入れる</button> <button class="btn small sub" id="again">選びなおす</button></div>';
+    el('goAnyway').onclick = function () { upload(no, files); };
+    el('again').onclick = function () { res.innerHTML = ''; el('pickBtn').click(); };
+    return;
+  }
+  upload(no, files);
+}
+
+function readB64(f) {
+  return new Promise(function (resolve, reject) {
+    var r = new FileReader();
+    r.onload = function () { resolve(String(r.result).split(',')[1] || ''); };
+    r.onerror = function () { reject(new Error('ファイルを読めませんでした: ' + f.name)); };
+    r.readAsDataURL(f);
+  });
+}
+
+function upload(no, files) {
+  var names = [], i = 0;
+  var nextFile = function () {
+    if (i >= files.length) return Promise.resolve();
+    var f = files[i++];
+    busy(true, '「' + f.name + '」を入れています…（' + i + '/' + files.length + '）');
+    return readB64(f).then(function (b64) {
+      return call('naviUpload', S.pass, no, { name: f.name, type: f.type, data: b64 });
+    }).then(function (r) { names.push(r.name); S.states[no] = r.state; return nextFile(); });
+  };
+  nextFile().then(function () {
+    busy(false); renderSide();
+    S.ui[no] = { have: null };
+    renderDoc(no);
+    el('main').insertAdjacentHTML('afterbegin', '<div class="card" style="background:var(--green2);border-color:#86efac"><b class="ok">✓ 入れました：' + names.map(esc).join('、') +
+      '</b><br>ほかにもあれば「まだある」、なければ「つぎへ」を押してください。</div>');
+    toast('フォルダに入れました');
+  }).catch(function (e) {
+    busy(false); renderSide();
+    el('pcResult').innerHTML = '<div class="err">' + esc(errMsg(e)) + '</div>';
+  });
+}
+
+function renderDrive(no, w) {
+  w.innerHTML = '<div class="stepbox"><div class="sn">Googleドライブのファイルのリンクを貼り付ける</div>' +
+    '<p>Googleドライブでファイルを<b>右クリック</b> →「<b>共有</b>」→「<b>リンクをコピー</b>」。下の枠に <span class="key">Ctrl</span>+<span class="key">V</span> で貼り付けます。</p>' +
+    '<input type="text" id="driveInput" placeholder="https://drive.google.com/file/d/…" style="width:100%;padding:12px;border:2px dashed var(--navy);border-radius:10px">' +
+    '<div style="margin-top:10px"><button class="btn" id="driveBtn">入れる</button></div><div id="driveResult"></div></div>';
+  el('driveBtn').onclick = function () {
+    var link = el('driveInput').value.trim();
+    if (!link) { el('driveResult').innerHTML = '<div class="err">リンクを貼り付けてください</div>'; return; }
+    busy(true, 'コピーしています…');
+    call('naviFromDrive', S.pass, no, link).then(function (r) {
+      busy(false); S.states[no] = r.state; S.ui[no] = { have: null }; renderSide(); renderDoc(no); toast('「' + r.name + '」を入れました');
+    }).catch(function (e) { busy(false); el('driveResult').innerHTML = '<div class="err">' + esc(errMsg(e)) + '</div>'; });
+  };
+}
+
+// ─── ない / わからない ───
+function renderNone(no, area) {
+  var d = docOf(no), st = S.states[no];
+  if (d.table) {
+    var rows = (st.data && st.data.table && st.data.table.length) ? st.data.table : [[], [], []];
+    area.innerHTML = '<hr style="border:none;border-top:1px solid var(--line);margin:16px 0"><p class="q">では、知っていることをここに書いてください</p>' +
+      '<p>わかる所だけでOKです。灰色の字は書き方の例です。</p>' +
+      '<table class="edit" id="tbl"><tr>' + d.table.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>' +
+      rows.map(function (r, i) { return rowHtml(d, r, i === 0); }).join('') + '</table>' +
+      '<div class="nav"><button class="btn sub small" id="addRow">＋ 行をふやす</button><button class="btn" id="saveTbl">保存してつぎへ →</button></div>';
+    el('addRow').onclick = function () { el('tbl').insertAdjacentHTML('beforeend', rowHtml(d, [], false)); };
+    el('saveTbl').onclick = function () {
+      var data = Array.prototype.slice.call(el('tbl').querySelectorAll('tr')).slice(1).map(function (tr) {
+        return Array.prototype.map.call(tr.querySelectorAll('input'), function (i) { return i.value; });
+      });
+      busy(true);
+      call('naviSaveTable', S.pass, no, data).then(function (stt) {
+        busy(false); S.states[no] = stt; renderSide(); toast('保存してフォルダに入れました'); go(nextOf(no));
+      }).catch(function (e) { busy(false); alert(errMsg(e)); });
+    };
+  } else {
+    area.innerHTML = '<hr style="border:none;border-top:1px solid var(--line);margin:16px 0"><p class="q">わかれば教えてください（書かなくてもOK）</p>' +
+      '<div class="field"><label>持っていそうな人・どこで聞けばよさそうか</label><textarea id="memo" rows="3">' + esc(st.data.memo || '') + '</textarea></div>' +
+      '<button class="btn" id="noneBtn">「ない」で記録してつぎへ →</button>';
+    el('noneBtn').onclick = function () { save(no, { status: 'ない', memo: el('memo').value }, '「ない」で記録しました').then(function () { go(nextOf(no)); }); };
+  }
+}
+function rowHtml(d, r, example) {
+  return '<tr>' + d.table.map(function (c, i) {
+    return '<td><input value="' + esc(r[i] || '') + '" placeholder="' + (example && d.example ? '例）' + esc(d.example[i]) : '') + '"></td>';
+  }).join('') + '</tr>';
+}
+function renderUnknown(no, area) {
+  var st = S.states[no];
+  area.innerHTML = '<hr style="border:none;border-top:1px solid var(--line);margin:16px 0"><p class="q">こまっていること・わからないことを書いてください</p>' +
+    '<p>依頼した人があとで確認します。</p><div class="field"><textarea id="memo" rows="4" placeholder="例）料金表がパンフレットと事務所のファイルで2種類あって、どちらかわからない">' + esc(st.data.memo || '') + '</textarea></div>' +
+    '<button class="btn" id="unkBtn">記録してつぎへ →</button>';
+  el('unkBtn').onclick = function () { save(no, { status: 'わからない', memo: el('memo').value }, '記録しました').then(function () { go(nextOf(no)); }); };
+}
+
+// ─── おわり ───
+function renderEnd() {
+  var rest = S.docs.filter(function (d) { return !isDone(d.no); });
+  var h = '<div class="title"><span class="num">🏁</span><h1>おわり（まとめ）</h1></div>' +
+    '<div class="card"><table class="sumtable">' + S.docs.map(function (d) {
+      var st = S.states[d.no];
+      return '<tr><td>' + d.no + '</td><td>' + esc(short(d.title)) + '</td><td>' + badge(st.status) + '</td><td>' + (st.files.length ? st.files.length + 'ファイル' : '') + '</td></tr>';
+    }).join('') + '</table></div>';
+  if (rest.length) {
+    h += '<div class="card" style="background:var(--orange2)"><b>まだの資料が ' + rest.length + '個 あります。</b><br>' +
+      'あとでできるものは、そのままで大丈夫です。今日はここまでにする場合も、下のボタンを押してください（あとで続きからできます）。</div>';
+  } else {
+    h += '<div class="card" style="background:var(--green2)"><b class="ok">全部おわりました！</b></div>';
+  }
+  h += '<div class="nav"><button class="btn sub" id="back2">← もどる</button><button class="btn" id="finish">おわりにする（依頼した人に知らせる）</button></div>';
+  el('main').innerHTML = h;
+  el('back2').onclick = function () { go(S.docs[S.docs.length - 1].no); };
+  el('finish').onclick = function () {
+    busy(true, '知らせています…');
+    call('naviFinish', S.pass).then(function (r) {
+      busy(false);
+      el('main').innerHTML = '<div class="done-big"><div class="em">🎉</div><h1 style="color:var(--navy)">おつかれさまでした！</h1>' +
+        '<p>' + (r.sent ? '依頼した人にメールで知らせました。' : '依頼した人に「おわりました」と一言伝えてください。') + '</p>' +
+        '<p>まだの資料があるときは、またこのページを開けば続きからできます。<br>このページは閉じて大丈夫です。</p></div>';
+    }).catch(function (e) { busy(false); alert(errMsg(e)); });
+  };
+}
+</script>
+</body>
+</html>
