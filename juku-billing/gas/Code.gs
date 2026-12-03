@@ -88,6 +88,7 @@ function onOpen() {
     .addItem('生徒数推移を更新', 'menuStudentCounts')
     .addSeparator()
     .addItem('入金フォーム（スマホ用）を作成・更新', 'menuSetupForm')
+    .addItem('資料を集めるフォルダを作って共有', 'menuCreateRequestFolders')
     .addItem('初期設定（最初に1回／シートが崩れたとき）', 'menuSetup')
     .addToUi();
 }
@@ -1277,6 +1278,43 @@ function applyValidations_() {
   set(S.ITEMS, '割引区分', list(DISC_TARGETS.slice(1), false));
 }
 
+// ───────────────────────── 資料を集めるフォルダ ─────────────────────────
+
+var REQUEST_ROOT = ['塾請求システム', '提出書類'];
+var REQUEST_FOLDERS = [
+  '01_NSS_請求データの説明書', '02_NSS_結果データの説明書', '03_NSS_締切日と引落日', '04_NSS_送信画面の説明書',
+  '05_NSS_お客様番号一覧（取扱注意）', '06_月謝の料金表', '07_割引のきまり', '08_毎年の請求カレンダー',
+  '09_スクマネの生徒一覧', '10_申込書', '11_税理士に出す形', '12_銀行の入金明細（取扱注意）'
+];
+
+function getOrCreateFolder_(parent, name) {
+  var it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+/** 資料提出用のフォルダを（なければ）作り、指定した人を編集者として共有する。作り直しても重複しない */
+function createRequestFolders(email) {
+  var f = DriveApp.getRootFolder();
+  REQUEST_ROOT.forEach(function (n) { f = getOrCreateFolder_(f, n); });
+  var created = REQUEST_FOLDERS.map(function (n) { return getOrCreateFolder_(f, n); });
+  if (email) f.addEditor(email);
+  return { url: f.getUrl(), count: created.length };
+}
+
+function menuCreateRequestFolders() {
+  var ui = SpreadsheetApp.getUi();
+  var res = ui.prompt('資料を集めるフォルダを作ります',
+    '資料を入れてもらう人のメールアドレス（Googleアカウント）を入れてください。\n空欄のままOKを押すと、共有せずにフォルダだけ作ります。', ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  var email = nfkc(res.getResponseText());
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return alert_('メールアドレスの形が正しくありません: ' + email);
+  var r = createRequestFolders(email);
+  log_('資料フォルダ', '', r.count + 'フォルダ ' + r.url + (email ? ' 共有済み' : ''));
+  alert_('マイドライブ > ' + REQUEST_ROOT.join(' > ') + ' に、番号付きのフォルダを' + r.count + '個用意しました。\n' +
+    (email ? email + ' さんを編集者として共有しました（相手にGoogleからお知らせメールが届きます）。\n' : '') +
+    '\n依頼書の「フォルダのリンク」欄に、次のURLを書いて渡してください:\n' + r.url);
+}
+
 // ───────────────────────── スマホ用 入金フォーム ─────────────────────────
 
 var FORM_TITLES = { date: '入金日', student: '生徒', month: '請求月', item: '科目', amount: '金額（円）', method: '入金方法', note: '備考' };
@@ -1344,6 +1382,6 @@ function onCashFormSubmit(e) {
 // Node.js でのテスト用（Apps Script では無視される）
 if (typeof module !== 'undefined') {
   module.exports = { buildBills: buildBills, compareBills: compareBills, aggregateNss: aggregateNss, parseNssResult: parseNssResult,
-    applyNssResult: applyNssResult, reconcile: reconcile, buildLedger: buildLedger, studentCounts: studentCounts, validate: validate,
+    applyNssResult: applyNssResult, createRequestFolders: createRequestFolders, REQUEST_FOLDERS: REQUEST_FOLDERS, reconcile: reconcile, buildLedger: buildLedger, studentCounts: studentCounts, validate: validate,
     monthKey: monthKey, addMonths: addMonths, parseMonthList: parseMonthList, gradeOf: gradeOf, toCsv: toCsv, num: num };
 }

@@ -296,5 +296,22 @@ console.log('\n[7] ルールの動き');
   });
 }
 
+// ───────── 8. 資料を集めるフォルダ ─────────
+console.log('\n[8] 資料を集めるフォルダ');
+{
+  const e3 = createEnv(migrated, { promptText: 'staff@example.com' });
+  e3.context.menuCreateRequestFolders();
+  e3.context.menuCreateRequestFolders(); // 2回押しても重複しない
+  const top = e3.root.children.filter((c) => c.name === '塾請求システム');
+  test('塾請求システム > 提出書類 の下に12個のフォルダができ、2回押しても増えない', () => {
+    assert.strictEqual(top.length, 1);
+    const box = top[0].children.filter((c) => c.name === '提出書類');
+    assert.strictEqual(box.length, 1);
+    assert.strictEqual(box[0].children.length, 12);
+    assert.ok(box[0].editors.includes('staff@example.com'));
+  });
+  test('共有とURLの案内が出る', () => assert.ok(e3.alerts.pop().includes('https://drive.google.com/drive/folders/mock/塾請求システム/提出書類')));
+}
+
 console.log(`\n結果: ${pass} 件成功 / ${fail} 件失敗`);
 process.exit(fail ? 1 : 0);

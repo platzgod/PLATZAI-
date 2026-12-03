@@ -88,9 +88,10 @@ function createEnv(sheetsJson, opts = {}) {
     getSpreadsheetTimeZone: () => 'Asia/Tokyo',
   });
   const ui = {
+    prompt: () => ({ getSelectedButton: () => 'OK', getResponseText: () => opts.promptText || '' }),
     alert: (msg, buttons) => { alerts.push(msg); return buttons ? (confirmAnswer ? 'YES' : 'NO') : 'OK'; },
-    ButtonSet: { YES_NO: 'YES_NO' },
-    Button: { YES: 'YES', NO: 'NO' },
+    ButtonSet: { YES_NO: 'YES_NO', OK_CANCEL: 'OK_CANCEL' },
+    Button: { YES: 'YES', NO: 'NO', OK: 'OK' },
     createMenu: () => chain({}),
   };
   const fmt = (d, tz, f) => {
@@ -98,6 +99,16 @@ function createEnv(sheetsJson, opts = {}) {
     return f.replace('yyyy', d.getFullYear()).replace('MM', p(d.getMonth() + 1)).replace('dd', p(d.getDate()))
       .replace('HH', p(d.getHours())).replace('mm', p(d.getMinutes()));
   };
+  const mkFolder = (name, path) => {
+    const f = { name, path, children: [], editors: [],
+      createFile: (b) => { files.push(b); return { getUrl: () => 'https://drive.google.com/mock/' + b.name }; },
+      getFoldersByName: (n) => { const m = f.children.filter((c) => c.name === n); let i = 0; return { hasNext: () => i < m.length, next: () => m[i++] }; },
+      createFolder: (n) => { const c = mkFolder(n, path + '/' + n); f.children.push(c); return c; },
+      addEditor: (e) => { f.editors.push(e); return f; },
+      getUrl: () => 'https://drive.google.com/drive/folders/mock' + path };
+    return f;
+  };
+  const root = mkFolder('マイドライブ', '');
   const blob = (name) => ({ name, data: '', charset: '', setDataFromString(s, cs) { this.data = s; this.charset = cs; return this; } });
   const context = {
     console,
@@ -109,8 +120,8 @@ function createEnv(sheetsJson, opts = {}) {
     },
     Utilities: { formatDate: fmt, newBlob: (d, type, name) => blob(name) },
     DriveApp: {
-      getRootFolder: () => ({ createFile: (b) => { files.push(b); return { getUrl: () => 'https://drive.google.com/mock/' + b.name }; } }),
-      getFolderById: () => context.DriveApp.getRootFolder(),
+      getRootFolder: () => root,
+      getFolderById: () => root,
     },
     LockService: { getDocumentLock: () => ({ tryLock: () => true, waitLock: () => true, releaseLock: () => {} }) },
     Session: { getActiveUser: () => ({ getEmail: () => 'tester' }) },
@@ -119,7 +130,7 @@ function createEnv(sheetsJson, opts = {}) {
   vm.createContext(context);
   const code = fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8');
   vm.runInContext(code, context, { filename: 'Code.gs' });
-  return { context, sheets, alerts, files, ss };
+  return { context, sheets, alerts, files, ss, root };
 }
 
 module.exports = { createEnv, MockSheet };
