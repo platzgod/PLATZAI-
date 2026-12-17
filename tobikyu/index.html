@@ -97,6 +97,12 @@ footer{font-size:13px;color:var(--mute)}
 </div>
 </div></section>
 
+<section class="band"><div class="in">
+<h2>教材を使う回数で、進度を選ぶ</h2>
+<p style="max-width:62ch;margin:0 0 14px">自読考®のスーパー教材は、国語・算数の小1〜小6の内容が約850日分あり、1日分（約15分）ずつ毎日学ぶと2年4カ月で終わる、と案内されています。週に何回使うかを決めれば、同じ教材でゆるやかにもしっかりにも進められます。</p>
+<div id="pace"></div>
+<p class="note">年数は850日分を週の回数で割った概算です。チラシには「1日国語30分、算数30分」と「1日分約15分」の両方の記載があり、1日に進める量の考え方は教材元に確認が必要です。</p>
+</div></section>
 <section class="band cmp"><div class="in two" style="margin-top:0">
 <div>
 <h2>日本では13〜15歳のほぼ全員が中学・高校にいる</h2>
@@ -157,6 +163,8 @@ const $=i=>document.getElementById(i);
 $('grades').innerHTML=G.map(g=>`<span>${g}</span>`).join('');
 const CMP=[['日本',99.5],['米国',90.4],['英国',88.8],['ドイツ',87.4],['スウェーデン',81.3],['フランス',75.4],['韓国',74.4]];
 $('cmp').innerHTML=CMP.map(([n,v])=>`<div class="cbar${n=='日本'?' jp':''}"><span>${n}</span><div><span style="width:${v}%"></span></div><em>${v}</em></div>`).join('');
+const PACE=[['毎日（教材の目安）','2年4カ月',28,'fly'],['週4回 → しっかり','約4年',49,'firm'],['週3〜4回 → ゆるやか','約5年',60,'soft'],['学校の標準','6年',72,'std']];
+$('pace').innerHTML=PACE.map(([n,t,m,c])=>`<div class="cbar" style="grid-template-columns:11em minmax(0,1fr) 5.5em"><span>${n}</span><div><span style="width:${m/72*100}%;background:var(--${c})"></span></div><em>${t}</em></div>`).join('');
 let cur='math';
 const pct=v=>v/13*100;
 function render(){
