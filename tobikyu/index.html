@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ゆるやか飛び級カリキュラム</title>
+<meta name="claude:search" content="算数・数学、英語、国語の3教科について、学年の先取り（飛び級）の進度を標準・ゆるやか・しっかりの3段階で比べる進度表です。実際の学年を横軸に、どの学年の内容を学ぶかを色分けした帯グラフと、進度の折れ線グラフで示します。タブで教科を切り替えられます。カリキュラム表、先取り学習計画、学習ロードマップ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#15181c);--ink:light-dark(#1d2226,#eceff1);--mute:light-dark(#5b6268,#a4abb1);
+--line:light-dark(#d9dcdf,#343a40);--head:light-dark(#2f3539,#0d0f11);
+--p:light-dark(#e6e6e3,#3a3d40);--e:light-dark(#f4ea8e,#6b6322);--m:light-dark(#9fcdef,#25506f);--h:light-dark(#bcd3a0,#3f5a2c);--x:light-dark(#f1d2ab,#6e4f2c);
+--bt:light-dark(#1d2226,#f4f4f2);
+--std:light-dark(#8b9196,#8b9196);--soft:light-dark(#1f63b8,#6fa8f0);--firm:light-dark(#3f7a26,#8fcf6b);--fly:light-dark(#b3262e,#f2737a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Zen Kaku Gothic New","Noto Sans JP",sans-serif;line-height:1.15;margin:0}
+.band{padding-block:clamp(24px,4vw,52px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{background:var(--head);color:#fff}
+header h1{font-size:clamp(30px,5vw,48px);font-weight:900}
+header p{max-width:62ch;margin:.8em 0 0;color:#d5dade}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
+nav button{font:700 16px "Zen Kaku Gothic New",sans-serif;min-height:44px;padding:0 20px;border-radius:999px;border:2px solid #fff6;background:transparent;color:#fff;cursor:pointer}
+nav button[aria-selected=true]{background:#fff;color:#1d2226;border-color:#fff}
+button:focus-visible{outline:3px solid #ffd84a;outline-offset:2px}
+.scroll{overflow-x:auto}
+.lead{font-size:clamp(20px,2.6vw,26px);font-weight:700;font-family:"Zen Kaku Gothic New",sans-serif;margin:0 0 18px;max-width:40ch}
+.gantt{min-width:760px;border-top:3px solid var(--ink)}
+.row{display:grid;grid-template-columns:11em minmax(0,1fr);border-bottom:1px solid var(--line)}
+.row .lab{padding:10px 10px 10px 0}
+.lab b{display:block;font-family:"Zen Kaku Gothic New",sans-serif;font-size:16px}
+.lab small{display:block;color:var(--mute);font-size:13px;line-height:1.4}
+.track{position:relative;min-height:66px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/13 - 1px),var(--line) calc(100%/13 - 1px) calc(100%/13))}
+.bar{position:absolute;top:8px;bottom:8px;border-radius:6px;padding:4px 6px;font-size:13px;line-height:1.3;color:var(--bt);display:flex;align-items:center;overflow:hidden;border:1px solid #0001}
+.p{background:var(--p)}.e{background:var(--e)}.m{background:var(--m)}.h{background:var(--h)}.x{background:var(--x)}
+.em{background:linear-gradient(90deg,var(--e),var(--m))}
+.row.fly .bar{opacity:.85;outline:2px dashed var(--fly);outline-offset:-2px}
+.grades{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));font-size:13px;font-weight:700;text-align:center;background:var(--head);color:#fff}
+.grades span{padding:6px 0}
+.keys{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:12px 0 0}
+.keys i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);margin-top:36px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:clamp(22px,3vw,28px);margin-bottom:10px}
+svg{display:block;width:100%;height:320px}
+svg text{font:13px "Noto Sans JP",sans-serif;fill:var(--ink)}
+ol.pts{margin:0;padding:0;list-style:none;counter-reset:n}
+ol.pts li{padding:12px 0;border-top:1px solid var(--line)}
+ol.pts b{font-family:"Zen Kaku Gothic New",sans-serif}
+.cmp{background:light-dark(#f3f4f2,#1d2125)}
+.cbar{display:grid;grid-template-columns:4.5em minmax(0,1fr) 3.5em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.cbar div{height:22px;background:var(--line);border-radius:4px;overflow:hidden}
+.cbar div span{display:block;height:100%;background:var(--m)}
+.cbar.jp div span{background:var(--fly)}
+.cbar em{font-style:normal;font-weight:700;text-align:right}
+.big{font:900 clamp(40px,7vw,64px)/1 "Zen Kaku Gothic New",sans-serif;color:var(--fly)}
+.test{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+footer{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+<h1>ゆるやか飛び級カリキュラム</h1>
+<p>先取りは1〜2年で十分。高校内容は高2で終え、高3は入試演習と探究に使う。チラシの「中3で高校内容修了」（約3〜5年先取り）よりも穏やかな、算数・数学、英語、国語の3つの進度案です。</p>
+<nav role="tablist" id="tabs">
+<button role="tab" id="t-math" data-k="math">算数・数学</button>
+<button role="tab" id="t-english" data-k="english">英語</button>
+<button role="tab" id="t-japanese" data-k="japanese">国語</button>
+</nav>
+</div></header>
+
+<main>
+<section class="band"><div class="in">
+<p class="lead" id="lead"></p>
+<div class="scroll"><div class="gantt">
+<div class="row"><div class="lab"><small>実際の学年 →</small></div><div class="grades" id="grades"></div></div>
+<div id="rows"></div>
+</div></div>
+<div class="keys"><span><i class="p"></i>就学前</span><span><i class="e"></i>小学校の内容</span><span><i class="m"></i>中学校の内容</span><span><i class="h"></i>高校の内容</span><span><i class="x"></i>演習・発展</span></div>
+
+<div class="two">
+<div>
+<h2>進度の比較</h2>
+<p class="note" style="margin:0 0 6px">横軸が実際の学年、縦軸が学んでいる内容の学年。線が急なほど速く先取りしています。</p>
+<svg id="chart" role="img" aria-label="進度の折れ線グラフ"></svg>
+</div>
+<div>
+<h2>進め方のポイント</h2>
+<ol class="pts" id="pts"></ol>
+</div>
+</div>
+</div></section>
+
+<section class="band cmp"><div class="in two" style="margin-top:0">
+<div>
+<h2>日本では13〜15歳のほぼ全員が中学・高校にいる</h2>
+<p class="note" style="margin:0 0 12px">13〜15歳のうち中学・高校に在籍している割合（%）</p>
+<div id="cmp"></div>
+<p class="note">出典：内閣府「我が国と諸外国の若者の意識に関する調査」（2013年）。無回答を除く。他国の残りの多くは職業学校など「短大・専門」「その他」への回答で、飛び級だけを表す数字ではありません。</p>
+</div>
+<div>
+<h2>速い子は、もっと速く進める</h2>
+<div class="test">
+<div class="big">年長<br>小5</div>
+<p style="margin:0">年長（4月）の子が、小5算数「倍数と約数」のまとめテスト（30分）を解いた例では、公倍数・公約数・最小公倍数・最大公約数、長方形を並べて正方形を作る問題、曜日の問題まで全問正解でした。</p>
+</div>
+<p>数IIの微分（微分係数・導関数・接線の方程式）を学ぶ子のノートには、計算の横に「つながりが見える」「深くりかいができる」「めちゃ数学たのしい」と気持ちが書かれていました。速さより、この「楽しい」が続くかどうかを進度を決める目安にします。</p>
+<p>ゆるやか案は<b>標準の目安</b>です。この子のように理解が先に進む場合は「しっかり」以上の速さへ上げ、つまずいたら学年相当に戻す。学期ごとに見直す仕組みにすれば、速い子を止めずに、無理な詰め込みも避けられます。</p>
+</div>
+</div></section>
+</main>
+
+<footer class="band"><div class="in">この進度表は学習計画の一案です。学習指導要領（2017〜2018年告示）の区分と、英検の目安となる学年に基づいて作成しました。チラシの進度はチラシの表から読み取ったものです。</div></footer>
+
+<script>
+{
+const G=['年長','小1','小2','小3','小4','小5','小6','中1','中2','中3','高1','高2','高3'];
+const D={
+math:{lead:'算数・数学：小学算数を5年で終え、その後は1年ずつ前へ。高校数学は高2で修了します。',
+tracks:[
+{n:'標準',d:'学習指導要領どおり',c:'std',b:[[1,7,'小学算数','e',1,7],[7,10,'中学数学','m',7,10],[10,11,'数I・A','h',10,11],[11,12,'数II・B','h',11,12],[12,13,'数III・C・入試','h',12,13]]},
+{n:'ゆるやか飛び級',d:'約1年先取り・高2で高校修了',c:'soft',b:[[1,6,'小学算数（6年分を5年で）','e',1,7],[6,9,'中学数学','m',7,10],[9,10,'数I・A','h',10,11],[10,11,'数II・B','h',11,12],[11,12,'数III・C','h',12,13],[12,13,'入試演習・探究','x',13,13]]},
+{n:'しっかり飛び級',d:'約2年先取り・中高一貫校の上位ペース',c:'firm',b:[[1,5,'小学算数','e',1,7],[5,8,'中学数学','m',7,10],[8,9,'数I・A','h',10,11],[9,10,'数II・B','h',11,12],[10,11.5,'数III・C','h',12,13],[11.5,13,'演習・大学数学入門','x',13,13]]},
+{n:'チラシの進度',d:'参考：約3〜5年先取り',c:'fly',fly:1,b:[[1,5,'小学＋中学（9年分を4年で）','em',1,10],[5,7,'数I・A','h',10,11],[7,8,'数II','h',11,12],[8,10,'数III・B','h',12,13],[10,13,'放課後の一般教養 → 総合型選抜','x',13,13]]}],
+lx:8,
+pts:[['計算は先へ、考える単元はじっくり','小学算数は6年分を5年で。計算・分数・小数は先に進め、割合・速さ・図形は学年相当の時間をかけ、割合は線分図（仕入れ値を1とみる）で考え方から固めます。'],
+['小6から中学数学、中3で高校数学へ','中学数学を中2までに一周し、中3で数I・Aへ。チラシにある灘中の例（中1の2学期で中学数学を終える）は「しっかり」に近い速さです。'],
+['高3は演習と探究に使う','数I・A・II・B・III・Cの6科目（現行課程では数Cを含む）を高2で終え、高3は入試演習と課題研究に充てます。'],
+['学期ごとに速さを見直す','理解が早ければ「しっかり」へ、つまずけば学年相当へ。線は1本に固定しません。']]},
+english:{lead:'英語：幼児期は「先取り」より「慣れ」。文法の先取りは小6からの中学英語で始め、約1年前を進みます。',
+tracks:[
+{n:'標準',d:'学習指導要領どおり',c:'std',b:[[3,5,'外国語活動（聞く・話す）','e',3,5],[5,7,'小学英語（英検5級程度）','e',5,7],[7,10,'中学英語（3級程度）','m',7,10],[10,13,'高校英語（準2級〜2級程度）','h',10,13]]},
+{n:'ゆるやか飛び級',d:'約1年先取り・高2で2級',c:'soft',b:[[0,3,'音・歌・フォニックス','p',0,3],[3,6,'小学英語（5〜4級）','e',3,7],[6,9,'中学英語（3級）','m',7,10],[9,12,'高校英語（準2級〜2級）','h',10,13],[12,13,'多読・発信（準1級へ）','x',13,13]]},
+{n:'しっかり飛び級',d:'約3年先取り・中3で2級',c:'firm',b:[[0,2,'フォニックス・多聴','p',0,3],[2,4,'小学英語（5級）','e',3,7],[4,7,'中学英語（4〜3級）','m',7,10],[7,10,'高校英語（準2級〜2級）','h',10,13],[10,13,'英語で学ぶ・準1級・留学準備','x',13,13]]}],
+lx:6,
+pts:[['就学前は音から','歌・絵本・フォニックスで英語の音に慣れます。文字や文法を急ぐ時期ではありません。'],
+['英検は学年の目安として使う','5級は中1程度、3級は中学卒業程度、準2級は高校中級程度、2級は高校卒業程度、準1級は大学中級程度（英検協会の目安）。'],
+['文法は中学英語から先取り','小6から中学英語を始め、中2で3級。高校英語は中3から3年で進め、高2で2級を目指します。'],
+['多読・多聴は学年と関係なく続ける','読む量と聞く量は、どの進度でも毎日の並行メニューにします。']]},
+japanese:{lead:'国語：「先取り」より「深める」。漢字は半年ほど先へ進め、読解と記述は学年相当の教材で質を上げます。',
+tracks:[
+{n:'標準',d:'学習指導要領どおり',c:'std',b:[[0,1,'かな','p',0,1],[1,7,'小学国語（教育漢字1,026字）','e',1,7],[7,10,'中学国語（古文・漢文入門）','m',7,10],[10,13,'高校国語（論理・文学・古典）','h',10,13]]},
+{n:'ゆるやか飛び級',d:'約半年先取り・読解を深める',c:'soft',b:[[0,1,'かな','p',0,1],[1,6.5,'小学国語（漢字は半年先）','e',1,7],[6.5,9.5,'中学国語','m',7,10],[9.5,12.5,'高校国語（古典文法・漢文句法）','h',10,13],[12.5,13,'小論文','x',13,13]]},
+{n:'しっかり飛び級',d:'約2年先取り・古典を早めに',c:'firm',b:[[0,1,'かな','p',0,1],[1,5,'小学国語（漢字は小4で1,026字）','e',1,7],[5,8,'中学国語（常用漢字・古文入門）','m',7,10],[8,11,'高校国語（古典文法・漢文句法）','h',10,13],[11,13,'小論文・読書の幅を広げる','x',13,13]]}],
+lx:6,
+pts:[['漢字は少し先、読解は学年相当で深く','教育漢字（小学校6年間で1,026字）は半年〜1年先に進め、常用漢字2,136字へつなげます。読解・記述は学年相当の文章で、設問の切り口ごとに繰り返し練習します（スパイラル演習）。'],
+['「読む」を「描く」へ','文章の場面や論理を図や絵にまとめる練習を幼児期から行い、難関大学の記述問題まで同じ考え方で続けます。'],
+['書く力は生成AIへの指示文にも生きる','目的・条件・形式をはっきり書く練習は作文と小論文の土台であり、生成AIへのプロンプト（指示文）を書く力にもなります。'],
+['算数と組み合わせる','文章題を読み解く力は算数と共通です。国語と算数をセットで学ぶと、両方の伸びにつながります。'],['語彙と日本語で考える手順を整える','資料にある1例では、小1の子が自読考の教材で国語を学び、塾の公開テストの国語が10点（偏差値28.6）から翌月100点（偏差値64.7）に上がりました。1人の例なので、効果の目安ではなく可能性として扱います。']]}};
+const $=i=>document.getElementById(i);
+$('grades').innerHTML=G.map(g=>`<span>${g}</span>`).join('');
+const CMP=[['日本',99.5],['米国',90.4],['英国',88.8],['ドイツ',87.4],['スウェーデン',81.3],['フランス',75.4],['韓国',74.4]];
+$('cmp').innerHTML=CMP.map(([n,v])=>`<div class="cbar${n=='日本'?' jp':''}"><span>${n}</span><div><span style="width:${v}%"></span></div><em>${v}</em></div>`).join('');
+let cur='math';
+const pct=v=>v/13*100;
+function render(){
+const s=D[cur];
+$('lead').textContent=s.lead;
+$('rows').innerHTML=s.tracks.map(t=>`<div class="row${t.fly?' fly':''}"><div class="lab"><b style="color:var(--${t.c})">${t.n}</b><small>${t.d}</small></div><div class="track">${t.b.map(b=>`<div class="bar ${b[3]}" style="left:calc(${pct(b[0])}% + 2px);width:calc(${pct(b[1]-b[0])}% - 4px)" title="${G[Math.floor(b[0])]}〜：${b[2]}">${b[2]}</div>`).join('')}</div></div>`).join('');
+$('pts').innerHTML=s.pts.map(p=>`<li><b>${p[0]}</b><br>${p[1]}</li>`).join('');
+document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k==cur));
+draw();
+}
+function lvl(t,x){let y=0;for(const b of t.b){if(x>=b[0])y=x>=b[1]?b[5]:b[4]+(b[5]-b[4])*(x-b[0])/(b[1]-b[0]);}return y}
+function draw(){
+const svg=$('chart'),W=svg.clientWidth||600,H=320,l=52,r=16,t=14,bm=34,s=D[cur];
+const X=v=>l+v/13*(W-l-r),Y=v=>t+(1-v/13)*(H-t-bm);
+let o='';
+[[1,'小1'],[7,'中1'],[10,'高1'],[13,'高校修了']].forEach(([v,n])=>{o+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${n.length>2?'修了':n}</text>`;});
+[[1,'小1'],[7,'中1'],[10,'高1'],[13,'高3末']].forEach(([v,n])=>{o+=`<text x="${X(v)}" y="${H-12}" text-anchor="middle">${n}</text>`;});
+const labs=[];
+s.tracks.forEach(t=>{const pts=[[t.b[0][0],t.b[0][4]]];t.b.forEach(b=>pts.push([b[1],b[5]]));
+o+=`<polyline fill="none" stroke="var(--${t.c})" stroke-width="${t.c=='soft'?4:2.5}" ${t.fly?'stroke-dasharray="6 5"':''} stroke-linejoin="round" points="${pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`;
+labs.push({y:Y(lvl(t,s.lx)),n:t.n,c:t.c});});
+labs.sort((a,b)=>a.y-b.y);for(let i=1;i<labs.length;i++)if(labs[i].y-labs[i-1].y<16)labs[i].y=labs[i-1].y+16;
+labs.forEach(a=>{o+=`<text x="${X(s.lx)+8}" y="${a.y+4}" style="fill:var(--${a.c});font-weight:700;paint-order:stroke;stroke:var(--bg);stroke-width:4px">${a.n}</text>`;});
+svg.innerHTML=o;
+}
+function go(){const h=location.hash.slice(1);cur=D[h]?h:'math';render()}
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.k}));
+addEventListener('hashchange',go);
+const ro=new ResizeObserver(draw);ro.observe($('chart'));
+go();
+}
+</script>
+</body>
+</html>
