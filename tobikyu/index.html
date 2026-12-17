@@ -61,13 +61,14 @@ ol.pts b{font-family:"Zen Kaku Gothic New",sans-serif}
 .big{font:900 clamp(40px,7vw,64px)/1 "Zen Kaku Gothic New",sans-serif;color:var(--fly)}
 .test{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
 .note{font-size:13px;color:var(--mute);margin-top:10px}
+.dot{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:15px}.dl{position:relative;height:28px}.dl i{position:absolute;top:10px;height:8px;border-radius:4px;background:var(--line)}.dl b{position:absolute;top:4px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--fly)}.dl em{position:absolute;top:2px;font:700 14px "Noto Sans JP";font-style:normal;color:var(--fly);transform:translateX(-100%);padding-right:14px}.dl span{position:absolute;top:2px;font-size:13px;color:var(--mute);padding-left:6px}@media(max-width:600px){.dot{grid-template-columns:minmax(0,1fr)}}
 footer{font-size:13px;color:var(--mute)}
 </style>
 </head>
 <body>
 <header class="band"><div class="in">
 <h1>ゆるやか飛び級カリキュラム</h1>
-<p>先取りは1〜2年で十分。高校内容は高2で終え、高3は入試演習と探究に使う。チラシの「中3で高校内容修了」（約3〜5年先取り）よりも穏やかな、算数・数学、英語、国語の3つの進度案です。</p>
+<p>先取りは1〜2年で十分。高校内容は高2で終え、高3は入試演習と探究に使う。チラシの「中3で高校内容修了」（新版では「小6で高校内容修了」）よりも穏やかな、算数・数学、英語、国語の3つの進度案です。</p>
 <nav role="tablist" id="tabs">
 <button role="tab" id="t-math" data-k="math">算数・数学</button>
 <button role="tab" id="t-english" data-k="english">英語</button>
@@ -103,6 +104,12 @@ footer{font-size:13px;color:var(--mute)}
 <div id="pace"></div>
 <p class="note">年数は850日分を週の回数で割った概算です。チラシには「1日国語30分、算数30分」と「1日分約15分」の両方の記載があり、1日に進める量の考え方は教材元に確認が必要です。</p>
 </div></section>
+<section class="band"><div class="in">
+<h2>日本の18歳は、自信とやる気を持ちにくい</h2>
+<p style="max-width:62ch;margin:0 0 14px">「そう思う」と答えた割合。赤い点が日本、灰色の帯が他の8か国（ドイツ、アメリカ、イギリス、中国、韓国など）の最低〜最高です。6つの質問すべてで、日本は他のどの国よりも低い結果でした。</p>
+<div id="dots"></div>
+<p class="note">出典：資料の「世界の18歳の意識調査」（日本財団「18歳意識調査」2019年のものと見られます）。厚生労働省のまとめでは、小中高生の自殺者数は2010年代後半から増え、近年は年500人を超えています。先取りの速さより、「できた」「楽しい」を積み重ねられる速さを選ぶ理由です。</p>
+</div></section>
 <section class="band cmp"><div class="in two" style="margin-top:0">
 <div>
 <h2>日本では13〜15歳のほぼ全員が中学・高校にいる</h2>
@@ -133,7 +140,8 @@ tracks:[
 {n:'標準',d:'学習指導要領どおり',c:'std',b:[[1,7,'小学算数','e',1,7],[7,10,'中学数学','m',7,10],[10,11,'数I・A','h',10,11],[11,12,'数II・B','h',11,12],[12,13,'数III・C・入試','h',12,13]]},
 {n:'ゆるやか飛び級',d:'約1年先取り・高2で高校修了',c:'soft',b:[[1,6,'小学算数（6年分を5年で）','e',1,7],[6,9,'中学数学','m',7,10],[9,10,'数I・A','h',10,11],[10,11,'数II・B','h',11,12],[11,12,'数III・C','h',12,13],[12,13,'入試演習・探究','x',13,13]]},
 {n:'しっかり飛び級',d:'約2年先取り・中高一貫校の上位ペース',c:'firm',b:[[1,5,'小学算数','e',1,7],[5,8,'中学数学','m',7,10],[8,9,'数I・A','h',10,11],[9,10,'数II・B','h',11,12],[10,11.5,'数III・C','h',12,13],[11.5,13,'演習・大学数学入門','x',13,13]]},
-{n:'チラシの進度',d:'参考：約3〜5年先取り',c:'fly',fly:1,b:[[1,5,'小学＋中学（9年分を4年で）','em',1,10],[5,7,'数I・A','h',10,11],[7,8,'数II','h',11,12],[8,10,'数III・B','h',12,13],[10,13,'放課後の一般教養 → 総合型選抜','x',13,13]]}],
+{n:'チラシ新版',d:'参考：小6で高校内容修了',c:'fly',fly:1,b:[[0,1,'小3〜小4','e',3,5],[1,4,'中学数学','m',7,10],[4,7,'高校数学（小3〜小6）','h',10,13],[7,9,'入試演習・資格','x',13,13],[9,13,'一般教養 → 総合型選抜','x',13,13]]},
+{n:'チラシ旧版',d:'参考：中3で高校内容修了',c:'fly',fly:1,b:[[1,5,'小学＋中学（9年分を4年で）','em',1,10],[5,7,'数I・A','h',10,11],[7,8,'数II','h',11,12],[8,10,'数III・B','h',12,13],[10,13,'放課後の一般教養 → 総合型選抜','x',13,13]]}],
 lx:8,
 pts:[['計算は先へ、考える単元はじっくり','小学算数は6年分を5年で。計算・分数・小数は先に進め、割合・速さ・図形は学年相当の時間をかけ、割合は線分図（仕入れ値を1とみる）で考え方から固めます。'],
 ['小6から中学数学、中3で高校数学へ','中学数学を中2までに一周し、中3で数I・Aへ。チラシにある灘中の例（中1の2学期で中学数学を終える）は「しっかり」に近い速さです。'],
@@ -165,6 +173,8 @@ const CMP=[['日本',99.5],['米国',90.4],['英国',88.8],['ドイツ',87.4],['
 $('cmp').innerHTML=CMP.map(([n,v])=>`<div class="cbar${n=='日本'?' jp':''}"><span>${n}</span><div><span style="width:${v}%"></span></div><em>${v}</em></div>`).join('');
 const PACE=[['毎日（教材の目安）','2年4カ月',28,'fly'],['週4回 → しっかり','約4年',49,'firm'],['週3〜4回 → ゆるやか','約5年',60,'soft'],['学校の標準','6年',72,'std']];
 $('pace').innerHTML=PACE.map(([n,t,m,c])=>`<div class="cbar" style="grid-template-columns:11em minmax(0,1fr) 5.5em"><span>${n}</span><div><span style="width:${m/72*100}%;background:var(--${c})"></span></div><em>${t}</em></div>`).join('');
+const DOTS=[['自分を大人だと思う',29.1,49.1,89.9],['自分は責任がある社会の一員だと思う',44.8,74.6,96.5],['将来の夢を持っている',60.1,82.2,97.0],['自分で国や社会を変えられると思う',18.3,39.6,83.4],['自分の国に解決したい社会課題がある',46.4,66.2,89.1],['社会課題について家族や友人と積極的に議論している',27.2,55.0,87.7]];
+$('dots').innerHTML=DOTS.map(([n,j,a,b])=>`<div class="dot"><span>${n}<small style="display:block;color:var(--mute);font-size:13px">他国 ${a.toFixed(1)}〜${b.toFixed(1)}</small></span><div class="dl"><i style="left:${a}%;width:${b-a}%"></i><b style="left:${j}%"></b><em style="left:${j}%">${j}</em></div></div>`).join('');
 let cur='math';
 const pct=v=>v/13*100;
 function render(){
