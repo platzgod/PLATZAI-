@@ -358,10 +358,18 @@ def build(src_path, out_path, sample=None):
     tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False).name
     wb.save(tmp)
 
+    package_xlsm(tmp, out_path, [cn for cn in codenames.values()])
+    os.unlink(tmp)
+    return out_path
+
+
+
+def package_xlsm(xlsx_path, out_path, sheet_codenames):
+    """openpyxl で保存した .xlsx に VBA とボタンを付けて .xlsm にする（シートの並びどおりのコード名を渡す）"""
     vba_dir = os.path.join(HERE, "vba")
     rd = lambda f: open(os.path.join(vba_dir, f), encoding="utf-8").read()  # noqa: E731
     modules = [("ThisWorkbook", "workbook", "Option Explicit\n")]
-    for ws, cn in codenames.items():
+    for cn in sheet_codenames:
         code = {"shPlan": rd("shPlan.cls"), "shInput": rd("shInput.cls")}.get(cn, "Option Explicit\n")
         modules.append((cn, "sheet", code))
     modules += [("modCurriculum", "std", rd("modCurriculum.bas")), ("modReport", "std", rd("modReport.bas")),
@@ -388,10 +396,7 @@ def build(src_path, out_path, sample=None):
         ],
         "設定": [dict(col=7, row=11, col2=10, row2=13, text="科目を反映", macro="ApplySubjects", **btn)],
     }
-    make_xlsm(tmp, out_path, vba, buttons)
-    os.unlink(tmp)
-    return out_path
-
+    make_xlsm(xlsx_path, out_path, vba, buttons)
 
 # ============================================================ 設定シート
 def build_settings(ws, old, name, year=2027):
