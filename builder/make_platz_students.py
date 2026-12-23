@@ -12,12 +12,14 @@ import copy
 import datetime
 import json
 import os
+import re
 import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import openpyxl  # noqa: E402
+from openpyxl.styles import Alignment, Font  # noqa: E402
 
 import build as B  # noqa: E402
 import data as D  # noqa: E402
@@ -208,6 +210,62 @@ def excel_block_of(section_title, checks):
     return t if t in D.SUBJECT_NAMES else None
 
 
+BAND_PT = 7.5
+COL_CHARS = 5.0          # 管理表の1列（幅6.6・7.5pt）に入る全角文字数の目安
+
+
+def text_width(t):
+    """全角=1、半角=0.55 として文字幅を見積もる"""
+    return sum(0.55 if ord(ch) < 0x2E80 else 1.0 for ch in t)
+
+
+def short_name(n):
+    """帯に書くための短い書名。（学校配布の文法書）などの補足は外す（（復習）は残す）"""
+    return re.sub(r"（(?!復習）)[^）]*）", "", n).strip() or n
+
+
+def fit_label(role, names, ncols):
+    """帯の幅に収まるように教材名を並べる。入りきらない分は「ほかN冊」にまとめる"""
+    cap = ncols * COL_CHARS
+    names = list(dict.fromkeys(short_name(n) for n in names))
+    for prefix in (f"【{role}】", ""):
+        for more in (" ほか{}冊", " など"):
+            for k in range(len(names), 0, -1):
+                rest = len(names) - k
+                t = prefix + "・".join(names[:k]) + (more.format(rest) if rest else "")
+                if text_width(t) <= cap:
+                    return t
+    t, first = "", names[0]            # 1冊目だけでも入らないときは途中で切る
+    for ch in first:
+        if text_width(t + ch + "…") > cap:
+            break
+        t += ch
+    return t + "…"
+
+
+def band_values(vals, role):
+    """月ごとの教材名リスト → 列ごとの帯の文言。期（SEGMENTS）ごとに切れ目のない1本の帯にする"""
+    spans = []
+    for a_, b_ in SEGMENTS:
+        act = [c for c in range(a_, b_ + 1) if vals[c]]
+        if act:
+            spans.append([act[0], act[-1]])
+    merged = []                        # 短い帯（2列以下）は隣とつながっていればまとめる（直前期は別のまま）
+    for sp in spans:
+        if (merged and merged[-1][1] + 1 == sp[0] and sp[0] < SEGMENTS[-1][0]
+                and (sp[1] - sp[0] < 2 or merged[-1][1] - merged[-1][0] < 2)):
+            merged[-1][1] = sp[1]
+        else:
+            merged.append(sp)
+    out = [""] * B.NPER
+    for a_, b_ in merged:
+        names = list(dict.fromkeys(n for c in range(a_, b_ + 1) for n in vals[c]))
+        txt = fit_label(role, names, b_ - a_ + 1)
+        for c in range(a_, b_ + 1):
+            out[c] = txt
+    return out
+
+
 def override_materials(ws, plan, checks, subjects, school):
     """管理表の【塾】【家】の帯を PLATZ の教材に差し替える"""
     em = excel_months(plan["y3"])
@@ -234,14 +292,9 @@ def override_materials(ws, plan, checks, subjects, school):
                     act = [b.name + "（復習）" for b in books if b.role == "家" and b.memory and b.months
                            and b.months[-1] < mon <= (b.keep_to or b.months[-1])][:1]
                 vals.append(act)
-            seg_vals = [""] * B.NPER
-            for a_, b_ in SEGMENTS:            # 期ごとにまとめて1本の帯にする
-                names = list(dict.fromkeys(n for c in range(a_, b_ + 1) for n in vals[c]))
-                if names:
-                    txt = f"【{role}】" + "・".join(names[:4]) + (f" ほか（計{len(names)}冊）" if len(names) > 4 else "")
-                    for c in range(a_, b_ + 1):
-                        seg_vals[c] = txt if vals[c] else ""
-            vals = seg_vals
+            vals = band_values(vals, role)
+            band_font = copy.copy(ws.cell(r0 + off, 2).font)
+            band_font = Font(name=band_font.name, sz=BAND_PT, b=band_font.b, color=band_font.color)
             for c in range(B.NPER):
                 ws.cell(r0 + off, 2 + c).value = None
                 ws.cell(r0 + off + 1, 2 + c).value = None
@@ -253,7 +306,10 @@ def override_materials(ws, plan, checks, subjects, school):
                 e = c
                 while e + 1 < B.NPER and vals[e + 1] == vals[c]:
                     e += 1
-                ws.cell(r0 + off, 2 + c).value = vals[c]
+                cell = ws.cell(r0 + off, 2 + c)
+                cell.value = vals[c]
+                cell.font = copy.copy(band_font)          # 帯の書き始めの列によらず同じ文字サイズにする
+                cell.alignment = Alignment(horizontal="center", vertical="center", shrink_to_fit=True)
                 if e > c:
                     ws.merge_cells(start_row=r0 + off, start_column=2 + c, end_row=r0 + off, end_column=2 + e)
                 for k in range(c, e + 1):

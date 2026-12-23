@@ -394,6 +394,9 @@ def package_xlsm(xlsx_path, out_path, sheet_codenames):
             dict(col=27, row=17, col2=30, row2=20, text="配布用を印刷", macro="PrintHandout", fill="5CAC4A"),
             dict(col=27, row=12, col2=30, row2=15, text="カリキュラムに反映", macro="ApplyRecommended", fill="E88A12", size=1000),
         ],
+        # 配布用シート：印刷範囲（A〜S列）の右に置くので、紙には写らない
+        H.SHEET: [dict(col=H.C0 + H.NPER, row=0, col2=H.C0 + H.NPER + 3, row2=3, text="配布用を印刷",
+                       macro="PrintHandout", fill="5CAC4A", size=1200)],
         "設定": [dict(col=7, row=11, col2=10, row2=13, text="科目を反映", macro="ApplySubjects", **btn)],
     }
     make_xlsm(xlsx_path, out_path, vba, buttons)
